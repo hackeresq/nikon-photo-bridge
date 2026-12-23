@@ -25,6 +25,17 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Read the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(tr -d '[:space:]' < version.txt)"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::error::Version $version is already released. Raise the number in version.txt."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
       - name: Load the signing key
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
@@ -47,7 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk photo-bridge.apk
-          gh release create "build-${GITHUB_RUN_NUMBER}" photo-bridge.apk \
-            --title "Build ${GITHUB_RUN_NUMBER}" \
+          gh release create "v$VERSION" photo-bridge.apk \
+            --title "Photo Bridge $VERSION" \
             --notes "Built from ${GITHUB_SHA}" \
             --target "${GITHUB_SHA}"

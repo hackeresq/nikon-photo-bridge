@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// CI passes its run number so every build installs over the previous one.
+// Android only installs an update if this hidden number is higher. CI passes its run number.
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
@@ -17,7 +17,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = buildNumber
-        versionName = "${rootProject.file("version.txt").readText().trim()}.$buildNumber"
+        versionName = rootProject.file("version.txt").readText().trim()
 
         ndk {
             abiFilters += "arm64-v8a"
