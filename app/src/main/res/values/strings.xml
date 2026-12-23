@@ -45,10 +45,10 @@
     </string-array>
     <string-array name="remote_steps">
         <item>If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
-        <item>Still in the Network menu, open Connect to computer, then Network settings. Create a profile with a direct connection to the computer. The exact names may differ slightly.</item>
+        <item>Still in the Network menu, open Connect to smart device, then Wi-Fi connection, and turn it on.</item>
         <item>The camera shows a Wi-Fi name and key. Check that they match the ones in this app\'s settings, then continue.</item>
         <item>Keep the camera awake while the phone joins its Wi-Fi. If Android asks to join, allow it.</item>
-        <item>Wait while the app connects. If the camera asks to confirm or pair, accept it on the camera. If a profile already exists, set Connection type to Camera control.</item>
+        <item>Wait while the app connects. If the camera asks to confirm, accept it on the camera.</item>
     </string-array>
     <string name="mode_transfer">Photo transfer</string>
     <string name="mode_remote">Remote control</string>

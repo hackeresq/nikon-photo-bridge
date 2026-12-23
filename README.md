@@ -52,7 +52,8 @@ camera's card and copied to the same folder on the phone; for RAW + JPEG only th
 
 Both modes share the same Wi-Fi settings. Tap the live view picture to focus on that spot.
 
-Connecting and live view work on a Z5II. If connecting fails, **Copy connection log** shows
+Live view, tap to focus and the shutter work on a Z5II. On the camera, end any FTP
+connection, then turn on **Network menu > Connect to smart device > Wi-Fi connection**. If connecting fails, **Copy connection log** shows
 what the camera answered.
 
 ## Build

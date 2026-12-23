@@ -24,7 +24,7 @@ object PortCheck {
         if (e.isRefusal()) {
             Result(
                 "The camera is on this Wi-Fi but remote control is off. It is probably still set to FTP. " +
-                    "Switch it to a direct connection for a smart device or computer.",
+                    "End that, then turn on Connect to smart device > Wi-Fi connection.",
                 "refused",
             )
         } else {
