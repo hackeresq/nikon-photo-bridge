@@ -17,7 +17,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = buildNumber
-        versionName = "0.2.$buildNumber"
+        versionName = "${rootProject.file("version.txt").readText().trim()}.$buildNumber"
 
         ndk {
             abiFilters += "arm64-v8a"
