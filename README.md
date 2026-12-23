@@ -60,8 +60,8 @@ git submodule update --init
 ./gradlew assembleDebug testDebugUnitTest
 ```
 
-Release builds run on GitHub only when started from the **Actions** tab or by pushing a
-tag such as `v0.2`. They need two repository secrets:
+Release builds run on GitHub only when `version.txt` changes on `main`, or when started
+from the **Actions** tab. Other pushes build nothing. They need two repository secrets:
 
 - `SIGNING_KEY_BASE64`: the signing key file (alias `photobridge`), base64 encoded
 - `SIGNING_PASSWORD`: its password

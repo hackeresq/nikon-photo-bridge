@@ -1,10 +1,11 @@
 name: Build
 
-# Runs only when asked: from the Actions tab, or by pushing a version tag such as v0.2.
+# Runs only when asked: from the Actions tab, or by changing version.txt on main.
 on:
   workflow_dispatch:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [version.txt]
 
 permissions:
   contents: write
