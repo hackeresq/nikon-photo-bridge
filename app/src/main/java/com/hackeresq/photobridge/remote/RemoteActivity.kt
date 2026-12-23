@@ -3,9 +3,9 @@ package com.hackeresq.photobridge.remote
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -30,6 +30,7 @@ import com.hackeresq.photobridge.Settings
 import com.hackeresq.photobridge.WifiPicker
 import com.hackeresq.photobridge.databinding.ActivityRemoteBinding
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class RemoteActivity : AppCompatActivity() {
     private lateinit var binding: ActivityRemoteBinding
@@ -169,13 +170,14 @@ class RemoteActivity : AppCompatActivity() {
         val size = focusMarker.layoutParams.width
         focusMarker.translationX = spot[0] - size / 2f
         focusMarker.translationY = spot[1] - size / 2f
-        focusMarker.backgroundTintList = ColorStateList.valueOf(
-            when (tap.result) {
-                FocusTap.Result.WORKING -> Color.WHITE
-                FocusTap.Result.FOCUSED -> Color.GREEN
-                FocusTap.Result.FAILED -> Color.RED
-            },
-        )
+        val color = when (tap.result) {
+            FocusTap.Result.WORKING -> Color.WHITE
+            FocusTap.Result.FOCUSED -> Color.GREEN
+            FocusTap.Result.FAILED -> Color.RED
+        }
+        // Only the outline: tinting would fill the square and hide what is being focused on.
+        val strokeWidth = (2 * resources.displayMetrics.density).roundToInt()
+        (focusMarker.background.mutate() as GradientDrawable).setStroke(strokeWidth, color)
         focusMarker.visibility = View.VISIBLE
     }
 

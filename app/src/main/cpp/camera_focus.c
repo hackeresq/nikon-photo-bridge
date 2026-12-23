@@ -35,7 +35,7 @@ read16 (const unsigned char *data)
  * Returns 0 if the numbers make no sense, meaning this camera has some other header.
  */
 static int
-read_area (const unsigned char *header, unsigned int size, Area *area)
+read_area_at (const unsigned char *header, unsigned int size, Area *area)
 {
 	unsigned int frame_width, frame_height, centre_x, centre_y;
 
@@ -61,6 +61,14 @@ read_area (const unsigned char *header, unsigned int size, Area *area)
 	area->left = centre_x - area->shown_width / 2;
 	area->top = centre_y - area->shown_height / 2;
 	return 1;
+}
+
+/* Newer cameras such as the Z5II put two 32 bit sizes, of the header and the JPEG, in front. */
+static int
+read_area (const unsigned char *data, unsigned int size, Area *area)
+{
+	return read_area_at (data, size, area) ||
+		(size > 8 && read_area_at (data + 8, size - 8, area));
 }
 
 static void
