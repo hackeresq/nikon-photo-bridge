@@ -18,11 +18,12 @@ data class CameraPhoto(val folder: String, val name: String) {
     companion object {
         /**
          * Which files of one shot to copy to the phone. With RAW + JPEG that is the JPEG alone,
-         * since the RAW is slow to send and stays on the memory card.
+         * since the RAW is slow to send and stays on the memory card. A camera that writes to two
+         * cards reports the same photo once for each, in different folders. One copy is enough.
          */
         fun toCopy(shot: List<CameraPhoto>): List<CameraPhoto> {
             val withoutRaw = shot.filterNot { it.name.endsWith(".NEF", ignoreCase = true) }
-            return withoutRaw.ifEmpty { shot }.distinct()
+            return withoutRaw.ifEmpty { shot }.distinctBy { it.name.uppercase() }
         }
     }
 }

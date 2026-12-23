@@ -18,6 +18,13 @@ class CameraPhotoTest {
     }
 
     @Test
+    fun copiesAPhotoOnBothMemoryCardsOnce() {
+        val first = CameraPhoto("/store_00010001/DCIM/100NZ5_2", "DSC_1440.JPG")
+        val second = CameraPhoto("/store_00020001/DCIM/100NZ5_2", "DSC_1440.JPG")
+        assertEquals(listOf(first), CameraPhoto.toCopy(listOf(first, second)))
+    }
+
+    @Test
     fun ignoresAFileReportedTwice() {
         assertEquals(1, CameraPhoto.toCopy(listOf(photo("DSC_0003.JPG"), photo("DSC_0003.JPG"))).size)
     }
