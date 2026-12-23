@@ -84,6 +84,19 @@ kotlin {
     }
 }
 
+// The Android runtime the screen tests run on. Left to itself Robolectric downloads this during the
+// tests, without retries or a cache, so one network hiccup fails the build.
+val testRuntime: Configuration by configurations.creating { isTransitive = false }
+val prepareTestRuntime by tasks.registering(Sync::class) {
+    from(testRuntime)
+    into(layout.buildDirectory.dir("robolectric"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareTestRuntime)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path)
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
@@ -96,6 +109,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
+    // Must match the Robolectric version and the SDK set in ScreensTest.
+    testRuntime("org.robolectric:android-all-instrumented:15-robolectric-13954326-i7")
     testImplementation("commons-net:commons-net:3.12.0")
     testRuntimeOnly("org.slf4j:slf4j-simple:1.7.36")
 }
