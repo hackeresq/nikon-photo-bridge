@@ -178,6 +178,28 @@ class ScreensTest {
     }
 
     @Test
+    fun showsTheLogTitleOnlyWithALog() {
+        open()
+        try {
+            BridgeState.update { UiState() }
+            idle()
+            assertEquals(View.GONE, on<View>(R.id.logTitle).visibility)
+            BridgeState.log("Bridge started")
+            idle()
+            assertEquals(View.VISIBLE, on<View>(R.id.logTitle).visibility)
+        } finally {
+            BridgeState.update { UiState() }
+        }
+    }
+
+    @Test
+    fun showsTheVersionInSettings() {
+        val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        assertEquals("Photo Bridge $version", page.get().findViewById<TextView>(R.id.version).text.toString())
+    }
+
+    @Test
     fun hidesTheCameraDetailsOncePhotosArrive() {
         open()
         fun shown(state: UiState): Boolean {

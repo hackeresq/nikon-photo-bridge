@@ -26,6 +26,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.toolbar.setNavigationOnClickListener { finish() }
         binding.activeNote.visibility = if (BridgeState.state.value.running) View.VISIBLE else View.GONE
         binding.licenses.setOnClickListener { showLicenses() }
+        binding.version.text = getString(R.string.version, packageManager.getPackageInfo(packageName, 0).versionName)
         binding.openFolder.setOnClickListener { openFolder() }
 
         binding.runSetup.setOnClickListener {

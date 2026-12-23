@@ -89,4 +89,5 @@
         <item>These are the login the camera uses to send photos to this phone. Make up a password, then enter the same username, password and port in the camera\'s profile. Capital letters matter.</item>
         <item>1. Tap Done, then Start bridge. If Android asks to join the camera\'s Wi-Fi, allow it.\n\n2. Once joined, the app shows a server address. Enter it in the camera\'s FTP profile, with server type FTP.\n\n3. On the camera, under Connect to FTP server, open Options and turn on Auto upload. For quick transfers, choose to upload only the JPEG of RAW + JPEG photos.\n\n4. Take a photo. It should appear in the app.\n\nYou can change all of this later with the gear icon.</item>
     </string-array>
+    <string name="version">Photo Bridge %1$s</string>
 </resources>

@@ -156,11 +156,13 @@
 
         <!-- Log -->
         <TextView
+            android:id="@+id/logTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:text="@string/section_log"
-            android:textAppearance="?attr/textAppearanceTitleMedium" />
+            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/log"

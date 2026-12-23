@@ -121,6 +121,7 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
         }
         if (state.uploading == null) showingPartial = false
 
+        logTitle.visibility = if (state.log.isEmpty()) View.GONE else View.VISIBLE
         log.text = state.log.asReversed().joinToString("\n")
     }
 
