@@ -8,6 +8,14 @@
     <string name="section_last">Last photo</string>
     <string name="section_settings">Settings</string>
     <string name="section_log">Activity log</string>
+    <string name="pick_wifi">Choose from nearby networks</string>
+    <string name="pick_wifi_title">Choose the camera\'s network</string>
+    <string name="scan_again">Scan again</string>
+    <string name="cancel">Cancel</string>
+    <string name="scanning">Looking for networks...</string>
+    <string name="scan_empty">No networks found. Check that the camera is awake and its FTP profile is switched on, then scan again.</string>
+    <string name="location_needed">Android needs precise location access to list nearby networks. You can still type the name.</string>
+    <string name="location_off">Turn on Location in Android settings to list nearby networks.</string>
     <string name="hint_ssid">Camera Wi-Fi name (SSID)</string>
     <string name="hint_key">Camera Wi-Fi key</string>
     <string name="hint_user">FTP username</string>

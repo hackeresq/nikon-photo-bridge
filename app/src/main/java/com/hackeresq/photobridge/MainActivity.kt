@@ -3,6 +3,7 @@ package com.hackeresq.photobridge
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
 import android.util.Size
@@ -30,6 +31,14 @@ class MainActivity : AppCompatActivity() {
     private val askNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { startBridge() }
 
+    private val askLocation =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (hasPreciseLocation()) openWifiPicker() else toast(R.string.location_needed)
+        }
+
+    private val wifiPicker by lazy { WifiPicker(this, ::useNetwork) }
+    private var pickedNetwork: NearbyNetwork? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -49,6 +58,19 @@ class MainActivity : AppCompatActivity() {
         showSettings(Settings.load(this))
         binding.manageWifi.setOnCheckedChangeListener { _, _ -> updateFieldAvailability() }
 
+        binding.pickWifi.setOnClickListener {
+            if (hasPreciseLocation()) {
+                openWifiPicker()
+            } else {
+                askLocation.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                    ),
+                )
+            }
+        }
+
         binding.toggle.setOnClickListener {
             if (BridgeState.state.value.running) {
                 BridgeService.stop(this)
@@ -63,6 +85,33 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    override fun onDestroy() {
+        wifiPicker.close()
+        super.onDestroy()
+    }
+
+    private fun hasPreciseLocation() =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun openWifiPicker() {
+        if (getSystemService(LocationManager::class.java).isLocationEnabled) {
+            wifiPicker.open()
+        } else {
+            toast(R.string.location_off)
+        }
+    }
+
+    private fun useNetwork(network: NearbyNetwork) = with(binding) {
+        pickedNetwork = network
+        if (ssid.text.toString() != network.ssid) wifiKey.setText("")
+        ssid.setText(network.ssid)
+        wpa3.isChecked = network.wpa3Only
+        if (wifiKey.text.isNullOrEmpty()) wifiKey.requestFocus()
+    }
+
+    private fun toast(message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     private fun onStartPressed() {
         val settings = readSettings()
@@ -98,7 +147,10 @@ class MainActivity : AppCompatActivity() {
             ssid = ssid,
             wifiKey = binding.wifiKey.text.toString(),
             wpa3 = binding.wpa3.isChecked,
-            bssid = saved.bssid.takeIf { saved.ssid == ssid },
+            bssid = pickedNetwork?.takeIf { it.ssid == ssid }?.bssid
+                ?: saved.bssid.takeIf { saved.ssid == ssid },
+            frequency = pickedNetwork?.takeIf { it.ssid == ssid }?.frequency
+                ?: if (saved.ssid == ssid) saved.frequency else 0,
             ftpUser = binding.ftpUser.text.toString().trim(),
             ftpPassword = binding.ftpPassword.text.toString(),
             ftpPort = binding.ftpPort.text.toString().toIntOrNull() ?: 0,
@@ -109,6 +161,7 @@ class MainActivity : AppCompatActivity() {
         val editable = !BridgeState.state.value.running
         val wifi = editable && manageWifi.isChecked
         manageWifi.isEnabled = editable
+        pickWifi.isEnabled = wifi
         ssidLayout.isEnabled = wifi
         wifiKeyLayout.isEnabled = wifi
         wpa3.isEnabled = wifi

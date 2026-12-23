@@ -22,8 +22,10 @@ signed with the same key, so each one installs over the last.
 
 In the app:
 
-1. Enter the camera's Wi-Fi name and key (shown by the camera when creating the
-   FTP profile in direct connection mode).
+1. Tap **Choose from nearby networks** to pick the camera's Wi-Fi, or type its name,
+   then enter its key (shown by the camera when creating the FTP profile in direct
+   connection mode). Android does not let apps read saved networks or their keys, and
+   listing nearby ones needs precise location access.
 2. Enter an FTP username, password and port. Use the same values as in the camera's
    FTP profile.
 3. Tap **Start bridge** and approve the camera's network when Android asks.

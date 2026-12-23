@@ -26,7 +26,7 @@ data class UiState(
 
 /** Shared between the service (which writes) and the activity (which displays). */
 object BridgeState {
-    private const val MAX_LOG_LINES = 200
+    private const val MAX_LOG_LINES = 20
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
 
     private val _state = MutableStateFlow(UiState())

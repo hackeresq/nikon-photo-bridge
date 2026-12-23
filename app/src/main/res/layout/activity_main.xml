@@ -167,6 +167,14 @@
             android:text="@string/manage_wifi_help"
             android:textAppearance="?attr/textAppearanceBodySmall" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/pickWifi"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/pick_wifi" />
+
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/ssidLayout"
             style="?attr/textInputOutlinedStyle"

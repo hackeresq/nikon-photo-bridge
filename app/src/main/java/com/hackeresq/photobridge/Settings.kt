@@ -9,6 +9,8 @@ data class Settings(
     val wifiKey: String = "",
     val wpa3: Boolean = false,
     val bssid: String? = null,
+    /** Channel the camera was last seen on, in MHz. 0 when unknown. */
+    val frequency: Int = 0,
     val ftpUser: String = "nikon",
     val ftpPassword: String = "",
     val ftpPort: Int = 12345,
@@ -34,6 +36,7 @@ data class Settings(
                 wifiKey = p.getString("wifiKey", d.wifiKey)!!,
                 wpa3 = p.getBoolean("wpa3", d.wpa3),
                 bssid = p.getString("bssid", null),
+                frequency = p.getInt("frequency", 0),
                 ftpUser = p.getString("ftpUser", d.ftpUser)!!,
                 ftpPassword = p.getString("ftpPassword", d.ftpPassword)!!,
                 ftpPort = p.getInt("ftpPort", d.ftpPort),
@@ -47,16 +50,22 @@ data class Settings(
                 putString("wifiKey", s.wifiKey)
                 putBoolean("wpa3", s.wpa3)
                 putString("bssid", s.bssid)
+                putInt("frequency", s.frequency)
                 putString("ftpUser", s.ftpUser)
                 putString("ftpPassword", s.ftpPassword)
                 putInt("ftpPort", s.ftpPort)
             }
         }
 
-        /** Remembers the camera's access point so later joins can target it exactly. */
-        fun rememberBssid(context: Context, ssid: String, bssid: String) {
+        /** Remembers the camera's access point and channel so later joins are quicker. */
+        fun rememberAccessPoint(context: Context, ssid: String, bssid: String?, frequency: Int) {
             val current = load(context)
-            if (current.ssid == ssid && current.bssid != bssid) save(context, current.copy(bssid = bssid))
+            if (current.ssid != ssid) return
+            val updated = current.copy(
+                bssid = bssid ?: current.bssid,
+                frequency = if (frequency > 0) frequency else current.frequency,
+            )
+            if (updated != current) save(context, updated)
         }
     }
 }

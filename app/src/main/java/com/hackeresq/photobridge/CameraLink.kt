@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiNetworkSpecifier
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import java.net.Inet4Address
@@ -26,7 +27,6 @@ class CameraLink(
     private val ssid: String,
     private val passphrase: String,
     private val wpa3: Boolean,
-    private val knownBssid: String?,
     private val listener: Listener,
 ) {
     interface Listener {
@@ -61,12 +61,17 @@ class CameraLink(
         if (stopped) return
         release()
 
+        val known = Settings.load(context).takeIf { it.ssid == ssid }
         val specifier = WifiNetworkSpecifier.Builder().apply {
             setSsid(ssid)
             if (wpa3) setWpa3Passphrase(passphrase) else setWpa2Passphrase(passphrase)
             // Naming the exact access point lets Android reuse the earlier approval
             // instead of asking again each time the camera wakes up.
-            knownBssid?.let { runCatching { setBssid(MacAddress.fromString(it)) } }
+            known?.bssid?.let { runCatching { setBssid(MacAddress.fromString(it)) } }
+            // Checking the camera's last channel first is much quicker than scanning them all.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && known != null && known.frequency > 0) {
+                runCatching { setPreferredChannelsFrequenciesMhz(intArrayOf(known.frequency)) }
+            }
         }.build()
 
         val request = NetworkRequest.Builder()
@@ -85,8 +90,12 @@ class CameraLink(
             }
 
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                val bssid = (capabilities.transportInfo as? WifiInfo)?.bssid
-                if (bssid != null && bssid != PLACEHOLDER_BSSID) Settings.rememberBssid(context, ssid, bssid)
+                val info = capabilities.transportInfo as? WifiInfo ?: return
+                Settings.rememberAccessPoint(
+                    context, ssid,
+                    bssid = info.bssid?.takeIf { it != PLACEHOLDER_BSSID },
+                    frequency = info.frequency,
+                )
             }
 
             override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
@@ -136,8 +145,8 @@ class CameraLink(
     }
 
     private companion object {
-        const val FIRST_RETRY_MS = 3_000L
-        const val MAX_RETRY_MS = 30_000L
+        const val FIRST_RETRY_MS = 500L
+        const val MAX_RETRY_MS = 5_000L
         const val PLACEHOLDER_BSSID = "02:00:00:00:00:00"
     }
 }

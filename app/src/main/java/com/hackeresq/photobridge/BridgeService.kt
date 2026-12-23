@@ -117,7 +117,6 @@ class BridgeService : Service() {
                 ssid = settings.ssid,
                 passphrase = settings.wifiKey,
                 wpa3 = settings.wpa3,
-                knownBssid = settings.bssid,
                 listener = linkListener,
             ).also { it.start() }
         }
