@@ -71,6 +71,9 @@ Keep a private backup of both. An update only installs over an app signed with t
 
 ## Licenses
 
+Photo Bridge is Copyright (C) 2026 hackerESQ and licensed under the
+[GNU Affero General Public License, version 3](LICENSE).
+
 libgphoto2 is LGPL 2.1 and is built from unmodified source as separate shared libraries.
 All third-party licenses are in `app/src/main/assets/licenses.txt` and in the app under
 **Open source licenses**.

@@ -1,4 +1,9 @@
-Photo Bridge uses these open source libraries.
+Photo Bridge
+  Copyright (C) 2026 hackerESQ
+  GNU Affero General Public License, version 3. It comes with no warranty.
+  Source and license text: https://github.com/hackeresq/nikon-photo-bridge
+
+It uses these open source libraries.
 
 libgphoto2 2.5.34 and libgphoto2_port, by the gPhoto project
   GNU Lesser General Public License 2.1 (full text below)
