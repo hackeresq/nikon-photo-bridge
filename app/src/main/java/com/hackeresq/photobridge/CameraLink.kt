@@ -1,0 +1,143 @@
+package com.hackeresq.photobridge
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.MacAddress
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiNetworkSpecifier
+import android.os.Handler
+import android.os.Looper
+import java.net.Inet4Address
+
+/**
+ * Keeps the phone joined to the camera's own Wi-Fi network as a local-only link.
+ *
+ * The request names the camera's network specifically, so Android joins it even when a
+ * network with internet (home Wi-Fi) is available, and mobile data or the other Wi-Fi
+ * network keeps serving everything else. When the camera sleeps and its network goes
+ * away, the request is issued again so the phone rejoins once the camera is back.
+ */
+class CameraLink(
+    private val context: Context,
+    private val ssid: String,
+    private val passphrase: String,
+    private val wpa3: Boolean,
+    private val knownBssid: String?,
+    private val listener: Listener,
+) {
+    interface Listener {
+        fun onSearching()
+        fun onJoined(phoneIp: String?)
+        fun onLeft()
+    }
+
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val handler = Handler(Looper.getMainLooper())
+    private var callback: ConnectivityManager.NetworkCallback? = null
+    private var stopped = true
+    private var retryDelayMs = FIRST_RETRY_MS
+
+    fun start() {
+        handler.post {
+            stopped = false
+            retryDelayMs = FIRST_RETRY_MS
+            request()
+        }
+    }
+
+    fun stop() {
+        handler.post {
+            stopped = true
+            handler.removeCallbacksAndMessages(null)
+            release()
+        }
+    }
+
+    private fun request() {
+        if (stopped) return
+        release()
+
+        val specifier = WifiNetworkSpecifier.Builder().apply {
+            setSsid(ssid)
+            if (wpa3) setWpa3Passphrase(passphrase) else setWpa2Passphrase(passphrase)
+            // Naming the exact access point lets Android reuse the earlier approval
+            // instead of asking again each time the camera wakes up.
+            knownBssid?.let { runCatching { setBssid(MacAddress.fromString(it)) } }
+        }.build()
+
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .setNetworkSpecifier(specifier)
+            .build()
+
+        val cb = object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
+            private var joined: Network? = null
+
+            override fun onAvailable(network: Network) {
+                joined = network
+                retryDelayMs = FIRST_RETRY_MS
+                BridgeState.log("Joined camera Wi-Fi \"$ssid\"")
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val bssid = (capabilities.transportInfo as? WifiInfo)?.bssid
+                if (bssid != null && bssid != PLACEHOLDER_BSSID) Settings.rememberBssid(context, ssid, bssid)
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
+                val ip = properties.linkAddresses
+                    .map { it.address }
+                    .firstOrNull { it is Inet4Address }
+                    ?.hostAddress
+                listener.onJoined(ip)
+            }
+
+            override fun onLost(network: Network) {
+                if (joined != network) return
+                joined = null
+                BridgeState.log("Camera Wi-Fi went away")
+                listener.onLeft()
+                scheduleRetry(this)
+            }
+
+            override fun onUnavailable() {
+                BridgeState.log("Camera Wi-Fi not found, will try again")
+                listener.onLeft()
+                scheduleRetry(this)
+            }
+        }
+        callback = cb
+        listener.onSearching()
+        try {
+            connectivity.requestNetwork(request, cb)
+        } catch (e: RuntimeException) {
+            BridgeState.log("Could not request camera Wi-Fi: ${e.message}")
+            scheduleRetry(cb)
+        }
+    }
+
+    private fun scheduleRetry(from: ConnectivityManager.NetworkCallback) {
+        handler.post {
+            if (stopped || callback !== from) return@post
+            val delay = retryDelayMs
+            retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)
+            handler.postDelayed({ request() }, delay)
+        }
+    }
+
+    private fun release() {
+        callback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
+        callback = null
+    }
+
+    private companion object {
+        const val FIRST_RETRY_MS = 3_000L
+        const val MAX_RETRY_MS = 30_000L
+        const val PLACEHOLDER_BSSID = "02:00:00:00:00:00"
+    }
+}

@@ -1,0 +1,41 @@
+package com.hackeresq.photobridge
+
+import android.net.Uri
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+enum class WifiStatus { OFF, MANUAL, SEARCHING, CONNECTED }
+
+data class UiState(
+    val running: Boolean = false,
+    val wifi: WifiStatus = WifiStatus.OFF,
+    val phoneIp: String? = null,
+    val ftpPort: Int = 0,
+    val ftpUser: String = "",
+    val serverError: String? = null,
+    val cameraConnected: Boolean = false,
+    val uploading: String? = null,
+    val received: Int = 0,
+    val lastName: String? = null,
+    val lastUri: Uri? = null,
+    val log: List<String> = emptyList(),
+)
+
+/** Shared between the service (which writes) and the activity (which displays). */
+object BridgeState {
+    private const val MAX_LOG_LINES = 200
+    private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state
+
+    fun update(change: (UiState) -> UiState) = _state.update(change)
+
+    fun log(message: String) {
+        val line = "${LocalTime.now().format(clock)}  $message"
+        _state.update { it.copy(log = (it.log + line).takeLast(MAX_LOG_LINES)) }
+    }
+}
