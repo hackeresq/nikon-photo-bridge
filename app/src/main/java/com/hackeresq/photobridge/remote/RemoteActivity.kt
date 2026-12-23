@@ -1,8 +1,14 @@
 package com.hackeresq.photobridge.remote
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Matrix
 import android.os.Bundle
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -17,6 +23,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.BridgeService
 import com.hackeresq.photobridge.BridgeState
+import com.hackeresq.photobridge.Guide
 import com.hackeresq.photobridge.NearbyNetwork
 import com.hackeresq.photobridge.R
 import com.hackeresq.photobridge.Settings
@@ -52,6 +59,7 @@ class RemoteActivity : AppCompatActivity() {
         binding.autofocus.setOnCheckedChangeListener { _, checked -> model.focusFirst = checked }
         binding.shutter.setOnClickListener { model.takePhoto() }
         binding.copyLog.setOnClickListener { copyLog() }
+        setUpTapToFocus()
         binding.connect.setOnClickListener {
             if (model.state.value.phase == RemotePhase.OFF) connect() else model.disconnect()
         }
@@ -60,6 +68,7 @@ class RemoteActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.state.collect(::render) }
                 launch { model.frame.collect(binding.liveView::setImageBitmap) }
+                launch { model.focus.collect(::showFocusMarker) }
             }
         }
     }
@@ -126,6 +135,62 @@ class RemoteActivity : AppCompatActivity() {
         )
     }
 
+    @SuppressLint("ClickableViewAccessibility") // Picking a spot in a picture has no click equivalent.
+    private fun setUpTapToFocus() {
+        val gestures = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent) = true
+
+                override fun onSingleTapUp(e: MotionEvent): Boolean {
+                    val picture = binding.liveView.drawable ?: return false
+                    val toPicture = Matrix()
+                    if (!binding.liveView.imageMatrix.invert(toPicture)) return false
+                    val spot = floatArrayOf(e.x, e.y).also(toPicture::mapPoints)
+                    val x = spot[0] / picture.intrinsicWidth
+                    val y = spot[1] / picture.intrinsicHeight
+                    // Taps on the black bars beside the picture are outside this range.
+                    if (x in 0f..1f && y in 0f..1f) model.focusAt(x, y)
+                    return true
+                }
+            },
+        )
+        binding.liveView.setOnTouchListener { _, event -> gestures.onTouchEvent(event) }
+    }
+
+    private fun showFocusMarker(tap: FocusTap?) = with(binding) {
+        val picture = liveView.drawable
+        if (tap == null || picture == null) {
+            focusMarker.visibility = View.GONE
+            return
+        }
+        val spot = floatArrayOf(tap.x * picture.intrinsicWidth, tap.y * picture.intrinsicHeight)
+        liveView.imageMatrix.mapPoints(spot)
+        val size = focusMarker.layoutParams.width
+        focusMarker.translationX = spot[0] - size / 2f
+        focusMarker.translationY = spot[1] - size / 2f
+        focusMarker.backgroundTintList = ColorStateList.valueOf(
+            when (tap.result) {
+                FocusTap.Result.WORKING -> Color.WHITE
+                FocusTap.Result.FOCUSED -> Color.GREEN
+                FocusTap.Result.FAILED -> Color.RED
+            },
+        )
+        focusMarker.visibility = View.VISIBLE
+    }
+
+    private fun showGuide(phase: RemotePhase) = with(binding) {
+        val step = when (phase) {
+            RemotePhase.OFF -> 0
+            RemotePhase.JOINING_WIFI -> 3
+            RemotePhase.CONNECTING -> 4
+            else -> null
+        }
+        guide.visibility = if (step == null) View.GONE else View.VISIBLE
+        guideTitle.visibility = guide.visibility
+        if (step != null) guide.text = Guide.format(resources.getStringArray(R.array.remote_steps).toList(), step)
+    }
+
     private fun copyLog() {
         val log = model.state.value.connectLog ?: return
         getSystemService(ClipboardManager::class.java)
@@ -136,12 +201,13 @@ class RemoteActivity : AppCompatActivity() {
     private fun render(state: RemoteState) = with(binding) {
         val off = state.phase == RemotePhase.OFF
         val managed = manageWifi.isChecked
+        showGuide(state.phase)
 
         status.text = when (state.phase) {
             RemotePhase.OFF -> state.message ?: "Not connected"
             RemotePhase.JOINING_WIFI -> "Looking for the camera's Wi-Fi"
             RemotePhase.CONNECTING -> "Connecting. Check the camera's screen in case it asks you to confirm."
-            RemotePhase.LIVE -> state.message ?: "Connected"
+            RemotePhase.LIVE -> state.message ?: "Connected. Tap the picture to focus there."
             RemotePhase.TAKING_PHOTO -> "Taking the photo"
             RemotePhase.COPYING -> "Copying the photo to this phone"
             RemotePhase.DISCONNECTING -> "Disconnecting"

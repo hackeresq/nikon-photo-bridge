@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 enum class RemotePhase { OFF, JOINING_WIFI, CONNECTING, LIVE, TAKING_PHOTO, COPYING, DISCONNECTING }
 
@@ -35,6 +36,11 @@ data class RemoteState(
     val connectLog: String? = null,
 )
 
+/** A spot the user tapped. [x] and [y] run from 0 to 1 across the live view picture. */
+data class FocusTap(val x: Float, val y: Float, val result: Result = Result.WORKING) {
+    enum class Result { WORKING, FOCUSED, FAILED }
+}
+
 /** Runs remote control: joins the camera's Wi-Fi, streams live view and takes photos. */
 class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(RemoteState())
@@ -43,11 +49,15 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _frame = MutableStateFlow<Bitmap?>(null)
     val frame: StateFlow<Bitmap?> = _frame
 
+    private val _focus = MutableStateFlow<FocusTap?>(null)
+    val focus: StateFlow<FocusTap?> = _focus
+
     @Volatile
     var focusFirst = true
 
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val shutterPressed = AtomicBoolean(false)
+    private val pendingFocus = AtomicReference<FocusTap?>(null)
     private var starting: Job? = null
     private var link: CameraLink? = null
     private var session: Job? = null
@@ -70,6 +80,13 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun takePhoto() {
         if (_state.value.phase == RemotePhase.LIVE) shutterPressed.set(true)
+    }
+
+    fun focusAt(x: Float, y: Float) {
+        if (_state.value.phase != RemotePhase.LIVE) return
+        val tap = FocusTap(x, y)
+        _focus.value = tap
+        pendingFocus.set(tap)
     }
 
     fun disconnect() {
@@ -107,6 +124,7 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun startSession(address: String, network: Network?) {
         _state.update { it.copy(phase = RemotePhase.CONNECTING) }
         shutterPressed.set(false)
+        pendingFocus.set(null)
         var failure: String? = null
         var log: String? = null
         val job = viewModelScope.launch(cameraThread) {
@@ -143,6 +161,7 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
         link?.stop()
         link = null
         _frame.value = null
+        _focus.value = null
         _state.value = RemoteState(message = message, connectLog = log)
     }
 
@@ -163,6 +182,7 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
         setPhase(RemotePhase.LIVE)
         var failures = 0
         while (isActive) {
+            pendingFocus.getAndSet(null)?.let(::focusAt)
             if (shutterPressed.getAndSet(false)) shoot()
             try {
                 val jpeg = GPhoto.preview()
@@ -176,10 +196,23 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun focusAt(tap: FocusTap) {
+        val problem = try {
+            GPhoto.focusAt(tap.x.toDouble(), tap.y.toDouble())
+            null
+        } catch (e: GPhotoException) {
+            e.message
+        }
+        val result = if (problem == null) FocusTap.Result.FOCUSED else FocusTap.Result.FAILED
+        // Leave the marker alone if the user has tapped somewhere else in the meantime.
+        _focus.compareAndSet(tap, tap.copy(result = result))
+        _state.update { it.copy(message = problem ?: "Focused", connectLog = problem) }
+    }
+
     private fun shoot() {
         setPhase(RemotePhase.TAKING_PHOTO)
         val message = try {
-            val focusProblem = if (focusFirst) focus() else null
+            val focusProblem = if (focusFirst) focusBeforePhoto() else null
             val photos = CameraPhoto.toCopy(GPhoto.capture())
             setPhase(RemotePhase.COPYING)
             photos.forEach(::copyToGallery)
@@ -191,7 +224,7 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Returns a note for the user if the camera could not focus. The photo is taken anyway. */
-    private fun focus(): String? = try {
+    private fun focusBeforePhoto(): String? = try {
         GPhoto.autofocus()
         null
     } catch (e: GPhotoException) {

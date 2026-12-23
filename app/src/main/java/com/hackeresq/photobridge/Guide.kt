@@ -1,0 +1,31 @@
+package com.hackeresq.photobridge
+
+import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
+
+/** Numbered instructions that show which step the user is on. */
+object Guide {
+    /** Steps before [current] are marked as done and the current one is bold. */
+    fun format(steps: List<String>, current: Int): CharSequence = SpannableStringBuilder().apply {
+        steps.forEachIndexed { index, step ->
+            if (index > 0) append("\n\n")
+            val start = length
+            append(line(index, step, current))
+            if (index == current) {
+                setSpan(StyleSpan(Typeface.BOLD), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+    }
+
+    internal fun line(index: Int, step: String, current: Int): String =
+        if (index < current) "${index + 1}. $step (done)" else "${index + 1}. $step"
+
+    /** Which of the FTP steps the user is on, or null once the camera is connected. */
+    fun transferStep(state: UiState): Int? = when {
+        !state.running || state.cameraConnected || state.serverError != null -> null
+        state.wifi == WifiStatus.SEARCHING -> 0
+        else -> 2
+    }
+}

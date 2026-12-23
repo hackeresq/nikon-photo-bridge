@@ -190,6 +190,10 @@ class MainActivity : AppCompatActivity() {
         }
         statusCount.text = "Received this session: ${state.received}"
 
+        val step = Guide.transferStep(state)
+        guide.visibility = if (step == null) View.GONE else View.VISIBLE
+        if (step != null) guide.text = Guide.format(resources.getStringArray(R.array.transfer_steps).toList(), step)
+
         cameraCard.visibility = if (state.running) View.VISIBLE else View.GONE
         cameraAddress.text = "Server address: ${state.phoneIp ?: "(shown once Wi-Fi is joined)"}"
         cameraPort.text = "Port: ${state.ftpPort}"

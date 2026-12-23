@@ -47,6 +47,9 @@ object GPhoto {
 
     fun autofocus() = nativeAutofocus()
 
+    /** Focuses on a spot in the live view picture. [x] and [y] run from 0 to 1, from the top left. */
+    fun focusAt(x: Double, y: Double) = nativeFocusAt(x, y)
+
     fun capture(): List<CameraPhoto> = nativeCapture().toList().chunked(2) { (folder, name) -> CameraPhoto(folder, name) }
 
     fun download(photo: CameraPhoto, target: File) = nativeDownload(photo.folder, photo.name, target.absolutePath)
@@ -56,6 +59,7 @@ object GPhoto {
     private external fun nativeConnectLog(): ByteArray
     private external fun nativePreview(): ByteArray
     private external fun nativeAutofocus()
+    private external fun nativeFocusAt(x: Double, y: Double)
     private external fun nativeCapture(): Array<String>
     private external fun nativeDownload(folder: String, name: String, target: String)
 }

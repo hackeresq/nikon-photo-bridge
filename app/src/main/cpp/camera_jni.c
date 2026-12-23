@@ -19,6 +19,8 @@
 #include <gphoto2/gphoto2-port-log.h>
 #include <gphoto2/gphoto2-setting.h>
 
+#include "camera_focus.h"
+
 #define FN(name) JNICALL Java_com_hackeresq_photobridge_remote_GPhoto_##name
 #define MAX_PHOTOS 16
 
@@ -231,13 +233,12 @@ JNIEXPORT jbyteArray FN(nativePreview) (JNIEnv *env, jobject self)
 	return result;
 }
 
-JNIEXPORT void FN(nativeAutofocus) (JNIEnv *env, jobject self)
+static int
+drive_autofocus (void)
 {
 	CameraWidget *widget = NULL;
 	int on = 1;
-	int ret = camera
-		? gp_camera_get_single_config (camera, "autofocusdrive", &widget, context)
-		: GP_ERROR_BAD_PARAMETERS;
+	int ret = gp_camera_get_single_config (camera, "autofocusdrive", &widget, context);
 
 	if (ret >= GP_OK)
 		ret = gp_widget_set_value (widget, &on);
@@ -245,8 +246,31 @@ JNIEXPORT void FN(nativeAutofocus) (JNIEnv *env, jobject self)
 		ret = gp_camera_set_single_config (camera, "autofocusdrive", widget, context);
 	if (widget)
 		gp_widget_free (widget);
+	return ret;
+}
+
+JNIEXPORT void FN(nativeAutofocus) (JNIEnv *env, jobject self)
+{
+	int ret = camera ? drive_autofocus () : GP_ERROR_BAD_PARAMETERS;
+
 	if (ret < GP_OK)
 		throw_error (env, "Could not focus", ret);
+}
+
+/* Moves the focus point to x, y (0 to 1 across the live view picture) and focuses there. */
+JNIEXPORT void FN(nativeFocusAt) (JNIEnv *env, jobject self, jdouble x, jdouble y)
+{
+	char problem[sizeof (last_error)] = "";
+	int ret = camera
+		? photobridge_move_focus_point (camera, context, x, y, problem, sizeof (problem))
+		: GP_ERROR_BAD_PARAMETERS;
+
+	if (problem[0])
+		snprintf (last_error, sizeof (last_error), "%s", problem);
+	if (ret >= GP_OK)
+		ret = drive_autofocus ();
+	if (ret < GP_OK)
+		throw_error (env, "Could not focus there", ret);
 }
 
 static long
