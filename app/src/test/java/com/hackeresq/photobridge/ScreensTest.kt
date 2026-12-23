@@ -132,6 +132,24 @@ class ScreensTest {
     }
 
     @Test
+    fun hidesTheCameraDetailsOncePhotosArrive() {
+        open()
+        fun shown(state: UiState): Boolean {
+            BridgeState.update { state }
+            idle()
+            return on<View>(R.id.cameraCard).visibility == View.VISIBLE
+        }
+        try {
+            assertFalse(shown(UiState()))
+            assertTrue(shown(UiState(running = true)))
+            assertFalse(shown(UiState(running = true, uploading = File("DSC_0001.JPG"))))
+            assertFalse(shown(UiState(running = true, received = 1)))
+        } finally {
+            BridgeState.update { UiState() }
+        }
+    }
+
+    @Test
     fun opensThePhotoFolder() {
         File(Environment.getExternalStorageDirectory(), "Pictures/Trip").mkdirs()
         Settings.save(context, Settings(storageBase = Settings.PICTURES, storageFolder = "Trip"))

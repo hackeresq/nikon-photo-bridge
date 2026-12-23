@@ -99,7 +99,9 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
         guide.visibility = if (step == null) View.GONE else View.VISIBLE
         if (step != null) guide.text = Guide.format(resources.getStringArray(R.array.transfer_steps).toList(), step)
 
-        cameraCard.visibility = if (state.running) View.VISIBLE else View.GONE
+        // Once photos arrive the camera is clearly set up, so its details are only in the way.
+        val photosArriving = state.uploading != null || state.received > 0
+        cameraCard.visibility = if (state.running && !photosArriving) View.VISIBLE else View.GONE
         cameraAddress.text = "Server address: ${state.phoneIp ?: "(shown once Wi-Fi is joined)"}"
         cameraPort.text = "Port: ${state.ftpPort}"
         cameraLogin.text = "Server type: FTP   Username: ${state.ftpUser}"
