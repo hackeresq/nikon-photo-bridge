@@ -26,6 +26,14 @@
             android:text="@string/start"
             android:textAppearance="?attr/textAppearanceTitleMedium" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/openRemote"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/remote_open" />
+
         <!-- Status -->
         <com.google.android.material.card.MaterialCardView
             style="?attr/materialCardViewFilledStyle"
@@ -289,5 +297,13 @@
             android:fontFamily="monospace"
             android:textIsSelectable="true"
             android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/licenses"
+            style="?attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/licenses" />
     </LinearLayout>
 </ScrollView>

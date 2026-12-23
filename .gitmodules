@@ -1,0 +1,4 @@
+[submodule "third_party/libgphoto2"]
+	path = third_party/libgphoto2
+	url = https://github.com/gphoto/libgphoto2
+	shallow = true

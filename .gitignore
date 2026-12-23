@@ -5,3 +5,8 @@ local.properties
 *.iml
 .kotlin/
 captures/
+
+# Signing keys never belong in the repository
+*.jks
+*.keystore
+.cxx/

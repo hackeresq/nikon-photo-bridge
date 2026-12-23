@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.IBinder
 import android.os.PowerManager
@@ -25,7 +27,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.Inet4Address
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -116,6 +117,7 @@ class BridgeService : Service() {
         if (settings.manageWifi) {
             link = CameraLink(
                 context = this,
+                profile = Settings.Profile.TRANSFER,
                 ssid = settings.ssid,
                 passphrase = settings.wifiKey,
                 wpa3 = settings.wpa3,
@@ -168,8 +170,8 @@ class BridgeService : Service() {
             BridgeState.update { it.copy(wifi = WifiStatus.SEARCHING, phoneIp = null) }
         }
 
-        override fun onJoined(phoneIp: String?) {
-            BridgeState.update { it.copy(wifi = WifiStatus.CONNECTED, phoneIp = phoneIp) }
+        override fun onJoined(network: Network, properties: LinkProperties) {
+            BridgeState.update { it.copy(wifi = WifiStatus.CONNECTED, phoneIp = properties.phoneIp) }
         }
 
         override fun onLeft() {
@@ -248,10 +250,7 @@ class BridgeService : Service() {
         return connectivity.allNetworks.firstNotNullOfOrNull { network ->
             val caps = connectivity.getNetworkCapabilities(network)
             if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return@firstNotNullOfOrNull null
-            connectivity.getLinkProperties(network)?.linkAddresses
-                ?.map { it.address }
-                ?.firstOrNull { it is Inet4Address }
-                ?.hostAddress
+            connectivity.getLinkProperties(network)?.phoneIp
         }
     }
 

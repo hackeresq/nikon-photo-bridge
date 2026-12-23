@@ -1,9 +1,9 @@
 package com.hackeresq.photobridge
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
 import android.text.format.Formatter
@@ -20,7 +20,9 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.hackeresq.photobridge.databinding.ActivityMainBinding
+import com.hackeresq.photobridge.remote.RemoteActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -36,12 +38,7 @@ class MainActivity : AppCompatActivity() {
     private val askNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { startBridge() }
 
-    private val askLocation =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            if (hasPreciseLocation()) openWifiPicker() else toast(R.string.location_needed)
-        }
-
-    private val wifiPicker by lazy { WifiPicker(this, ::useNetwork) }
+    private val wifiPicker = WifiPicker(this, ::useNetwork)
     private var pickedNetwork: NearbyNetwork? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,18 +60,9 @@ class MainActivity : AppCompatActivity() {
         showSettings(Settings.load(this))
         binding.manageWifi.setOnCheckedChangeListener { _, _ -> updateFieldAvailability() }
 
-        binding.pickWifi.setOnClickListener {
-            if (hasPreciseLocation()) {
-                openWifiPicker()
-            } else {
-                askLocation.launch(
-                    arrayOf(
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                    ),
-                )
-            }
-        }
+        binding.pickWifi.setOnClickListener { wifiPicker.choose() }
+        binding.openRemote.setOnClickListener { startActivity(Intent(this, RemoteActivity::class.java)) }
+        binding.licenses.setOnClickListener { showLicenses() }
 
         binding.toggle.setOnClickListener {
             if (BridgeState.state.value.running) {
@@ -97,18 +85,6 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun hasPreciseLocation() =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-
-    private fun openWifiPicker() {
-        if (getSystemService(LocationManager::class.java).isLocationEnabled) {
-            wifiPicker.open()
-        } else {
-            toast(R.string.location_off)
-        }
-    }
-
     private fun useNetwork(network: NearbyNetwork) = with(binding) {
         pickedNetwork = network
         if (ssid.text.toString() != network.ssid) wifiKey.setText("")
@@ -117,11 +93,9 @@ class MainActivity : AppCompatActivity() {
         if (wifiKey.text.isNullOrEmpty()) wifiKey.requestFocus()
     }
 
-    private fun toast(message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-
     private fun onStartPressed() {
         val settings = readSettings()
-        val problem = settings.problem()
+        val problem = settings.transferProblem()
         if (problem != null) {
             Toast.makeText(this, problem, Toast.LENGTH_LONG).show()
             return
@@ -131,6 +105,14 @@ class MainActivity : AppCompatActivity() {
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         if (granted) startBridge() else askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun showLicenses() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.licenses)
+            .setMessage(assets.open("licenses.txt").bufferedReader().use { it.readText() })
+            .setPositiveButton(R.string.close, null)
+            .show()
     }
 
     private fun startBridge() = BridgeService.start(this)

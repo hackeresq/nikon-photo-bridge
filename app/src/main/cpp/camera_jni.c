@@ -1,0 +1,349 @@
+/*
+ * Connects the Kotlin class GPhoto to libgphoto2.
+ *
+ * There is one camera at a time and every call comes from the same thread (see
+ * RemoteViewModel), so the state below needs no locking.
+ */
+#include <errno.h>
+#include <fcntl.h>
+#include <jni.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <android/log.h>
+
+#include <gphoto2/gphoto2.h>
+#include <gphoto2/gphoto2-port-log.h>
+#include <gphoto2/gphoto2-setting.h>
+
+#define FN(name) JNICALL Java_com_hackeresq_photobridge_remote_GPhoto_##name
+#define MAX_PHOTOS 16
+
+static Camera *camera;
+static GPContext *context;
+static int error_log_id = -1;
+
+/* The last message libgphoto2 gave for a person to read. */
+static char last_error[512];
+
+/* What was exchanged while connecting, kept so a refused connection can be diagnosed. */
+static char connect_log[48 * 1024];
+static size_t connect_log_length;
+
+static void
+on_context_error (GPContext *c, const char *text, void *data)
+{
+	snprintf (last_error, sizeof (last_error), "%s", text);
+	__android_log_write (ANDROID_LOG_ERROR, "gphoto2", text);
+}
+
+static void
+on_error_log (GPLogLevel level, const char *domain, const char *text, void *data)
+{
+	__android_log_write (ANDROID_LOG_ERROR, "gphoto2", text);
+}
+
+static void
+on_connect_log (GPLogLevel level, const char *domain, const char *text, void *data)
+{
+	size_t room = sizeof (connect_log) - connect_log_length;
+	int written = snprintf (connect_log + connect_log_length, room, "%s\n", text);
+
+	if (written > 0)
+		connect_log_length += (size_t)written < room ? (size_t)written : room - 1;
+}
+
+static void
+throw_error (JNIEnv *env, const char *action, int code)
+{
+	char message[1024];
+	jclass type = (*env)->FindClass (env, "com/hackeresq/photobridge/remote/GPhotoException");
+	jmethodID constructor;
+	jstring text;
+	jobject error;
+
+	if (!type)
+		return;
+	snprintf (message, sizeof (message), "%s: %s", action,
+		last_error[0] ? last_error : gp_result_as_string (code));
+	last_error[0] = 0;
+	constructor = (*env)->GetMethodID (env, type, "<init>", "(Ljava/lang/String;I)V");
+	if (!constructor)
+		return;
+	/* NewStringUTF aborts on malformed text, and some of this comes from the camera. */
+	for (char *p = message; *p; p++)
+		if ((unsigned char)*p > 126)
+			*p = '?';
+	text = (*env)->NewStringUTF (env, message);
+	if (!text)
+		return;
+	error = (*env)->NewObject (env, type, constructor, text, (jint)code);
+	if (error)
+		(*env)->Throw (env, (jthrowable)error);
+}
+
+static void
+close_camera (void)
+{
+	if (camera) {
+		gp_camera_exit (camera, context);
+		gp_camera_unref (camera);
+		camera = NULL;
+	}
+	if (context) {
+		gp_context_unref (context);
+		context = NULL;
+	}
+}
+
+static int
+set_up_camera (const char *address)
+{
+	CameraAbilitiesList *models = NULL;
+	CameraAbilities abilities;
+	GPPortInfoList *ports = NULL;
+	GPPortInfo port;
+	char path[128];
+	int ret, index;
+
+	context = gp_context_new ();
+	if (!context)
+		return GP_ERROR_NO_MEMORY;
+	gp_context_set_error_func (context, on_context_error, NULL);
+
+	if ((ret = gp_camera_new (&camera)) < GP_OK)
+		return ret;
+
+	if ((ret = gp_abilities_list_new (&models)) < GP_OK)
+		goto out;
+	if ((ret = gp_abilities_list_load (models, context)) < GP_OK)
+		goto out;
+	if ((ret = index = gp_abilities_list_lookup_model (models, "PTP/IP Camera")) < GP_OK)
+		goto out;
+	if ((ret = gp_abilities_list_get_abilities (models, index, &abilities)) < GP_OK)
+		goto out;
+	if ((ret = gp_camera_set_abilities (camera, abilities)) < GP_OK)
+		goto out;
+
+	snprintf (path, sizeof (path), "ptpip:%s", address);
+	if ((ret = gp_port_info_list_new (&ports)) < GP_OK)
+		goto out;
+	if ((ret = gp_port_info_list_load (ports)) < GP_OK)
+		goto out;
+	if ((ret = index = gp_port_info_list_lookup_path (ports, path)) < GP_OK)
+		goto out;
+	if ((ret = gp_port_info_list_get_info (ports, index, &port)) < GP_OK)
+		goto out;
+	if ((ret = gp_camera_set_port_info (camera, port)) < GP_OK)
+		goto out;
+
+	/* Save to the memory card. The default is the camera's memory only, which loses
+	 * the photo if the connection drops before it has been copied. */
+	gp_setting_set ("ptp2", "capturetarget", "card");
+
+	ret = gp_camera_init (camera, context);
+out:
+	if (ports)
+		gp_port_info_list_free (ports);
+	if (models)
+		gp_abilities_list_free (models);
+	return ret;
+}
+
+JNIEXPORT void FN(nativeConnect) (JNIEnv *env, jobject self, jstring jaddress, jstring jhome)
+{
+	const char *address, *home;
+	int ret, connect_id;
+
+	close_camera ();
+	last_error[0] = 0;
+	connect_log[0] = 0;
+	connect_log_length = 0;
+
+	/* libgphoto2 keeps the ID this phone pairs under in its settings file. */
+	home = (*env)->GetStringUTFChars (env, jhome, NULL);
+	if (!home)
+		return;
+	setenv ("HOME", home, 1);
+	setenv ("XDG_CONFIG_HOME", home, 1);
+	(*env)->ReleaseStringUTFChars (env, jhome, home);
+
+	address = (*env)->GetStringUTFChars (env, jaddress, NULL);
+	if (!address)
+		return;
+	connect_id = gp_log_add_func (GP_LOG_DATA, on_connect_log, NULL);
+	ret = set_up_camera (address);
+	gp_log_remove_func (connect_id);
+	(*env)->ReleaseStringUTFChars (env, jaddress, address);
+
+	if (ret < GP_OK) {
+		close_camera ();
+		throw_error (env, "Could not connect", ret);
+		return;
+	}
+
+	if (error_log_id < 0)
+		error_log_id = gp_log_add_func (GP_LOG_ERROR, on_error_log, NULL);
+}
+
+JNIEXPORT void FN(nativeDisconnect) (JNIEnv *env, jobject self)
+{
+	close_camera ();
+}
+
+JNIEXPORT jbyteArray FN(nativeConnectLog) (JNIEnv *env, jobject self)
+{
+	jbyteArray result = (*env)->NewByteArray (env, (jsize)connect_log_length);
+
+	if (result)
+		(*env)->SetByteArrayRegion (env, result, 0, (jsize)connect_log_length, (const jbyte *)connect_log);
+	return result;
+}
+
+/* Returns one live view frame as a JPEG. */
+JNIEXPORT jbyteArray FN(nativePreview) (JNIEnv *env, jobject self)
+{
+	CameraFile *file = NULL;
+	const char *data = NULL;
+	unsigned long size = 0;
+	jbyteArray result = NULL;
+	int ret = camera ? gp_file_new (&file) : GP_ERROR_BAD_PARAMETERS;
+
+	if (ret >= GP_OK)
+		ret = gp_camera_capture_preview (camera, file, context);
+	if (ret >= GP_OK)
+		ret = gp_file_get_data_and_size (file, &data, &size);
+	if (ret >= GP_OK && size == 0)
+		ret = GP_ERROR_CORRUPTED_DATA;
+
+	if (ret < GP_OK) {
+		throw_error (env, "No live view", ret);
+	} else {
+		result = (*env)->NewByteArray (env, (jsize)size);
+		if (result)
+			(*env)->SetByteArrayRegion (env, result, 0, (jsize)size, (const jbyte *)data);
+	}
+	if (file)
+		gp_file_free (file);
+	return result;
+}
+
+JNIEXPORT void FN(nativeAutofocus) (JNIEnv *env, jobject self)
+{
+	CameraWidget *widget = NULL;
+	int on = 1;
+	int ret = camera
+		? gp_camera_get_single_config (camera, "autofocusdrive", &widget, context)
+		: GP_ERROR_BAD_PARAMETERS;
+
+	if (ret >= GP_OK)
+		ret = gp_widget_set_value (widget, &on);
+	if (ret >= GP_OK)
+		ret = gp_camera_set_single_config (camera, "autofocusdrive", widget, context);
+	if (widget)
+		gp_widget_free (widget);
+	if (ret < GP_OK)
+		throw_error (env, "Could not focus", ret);
+}
+
+static long
+now_ms (void)
+{
+	struct timespec t;
+
+	clock_gettime (CLOCK_MONOTONIC, &t);
+	return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+/* Takes a photo. Returns folder, name, folder, name, ... for each file the camera saved. */
+JNIEXPORT jobjectArray FN(nativeCapture) (JNIEnv *env, jobject self)
+{
+	CameraFilePath *photos;
+	int count = 0, ret;
+	long deadline;
+	jclass string_type;
+	jobjectArray result;
+
+	if (!camera) {
+		throw_error (env, "Could not take the photo", GP_ERROR_BAD_PARAMETERS);
+		return NULL;
+	}
+	photos = calloc (MAX_PHOTOS, sizeof (*photos));
+	if (!photos) {
+		throw_error (env, "Could not take the photo", GP_ERROR_NO_MEMORY);
+		return NULL;
+	}
+	ret = gp_camera_capture (camera, GP_CAPTURE_IMAGE, &photos[0], context);
+	if (ret < GP_OK) {
+		free (photos);
+		throw_error (env, "Could not take the photo", ret);
+		return NULL;
+	}
+	count = 1;
+
+	/* RAW + JPEG makes two files. The second one is reported as an event. */
+	deadline = now_ms () + 1500;
+	while (count < MAX_PHOTOS && now_ms () < deadline) {
+		CameraEventType type = GP_EVENT_UNKNOWN;
+		void *data = NULL;
+
+		if (gp_camera_wait_for_event (camera, 300, &type, &data, context) < GP_OK)
+			break;
+		if (type == GP_EVENT_FILE_ADDED && data)
+			photos[count++] = *(CameraFilePath *)data;
+		free (data);
+		if (type == GP_EVENT_TIMEOUT)
+			break;
+	}
+
+	string_type = (*env)->FindClass (env, "java/lang/String");
+	result = string_type ? (*env)->NewObjectArray (env, count * 2, string_type, NULL) : NULL;
+	for (int i = 0; result && i < count; i++) {
+		jstring folder = (*env)->NewStringUTF (env, photos[i].folder);
+		jstring name = folder ? (*env)->NewStringUTF (env, photos[i].name) : NULL;
+
+		if (!name) {
+			result = NULL;
+			break;
+		}
+		(*env)->SetObjectArrayElement (env, result, i * 2, folder);
+		(*env)->SetObjectArrayElement (env, result, i * 2 + 1, name);
+		(*env)->DeleteLocalRef (env, folder);
+		(*env)->DeleteLocalRef (env, name);
+	}
+	free (photos);
+	return result;
+}
+
+JNIEXPORT void FN(nativeDownload) (JNIEnv *env, jobject self, jstring jfolder, jstring jname, jstring jtarget)
+{
+	const char *folder = (*env)->GetStringUTFChars (env, jfolder, NULL);
+	const char *name = folder ? (*env)->GetStringUTFChars (env, jname, NULL) : NULL;
+	const char *target = name ? (*env)->GetStringUTFChars (env, jtarget, NULL) : NULL;
+
+	if (target) {
+		CameraFile *file = NULL;
+		int fd = open (target, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600);
+		int ret = fd < 0 ? GP_ERROR_IO : gp_file_new_from_fd (&file, fd);
+
+		if (ret >= GP_OK && !camera)
+			ret = GP_ERROR_BAD_PARAMETERS;
+		if (ret >= GP_OK)
+			ret = gp_camera_file_get (camera, folder, name, GP_FILE_TYPE_NORMAL, file, context);
+		if (file)
+			gp_file_free (file); /* also closes fd */
+		else if (fd >= 0)
+			close (fd);
+		if (ret < GP_OK)
+			throw_error (env, "Could not copy the photo", ret);
+	}
+	if (target)
+		(*env)->ReleaseStringUTFChars (env, jtarget, target);
+	if (name)
+		(*env)->ReleaseStringUTFChars (env, jname, name);
+	if (folder)
+		(*env)->ReleaseStringUTFChars (env, jfolder, folder);
+}

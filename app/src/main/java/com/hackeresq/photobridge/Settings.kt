@@ -14,21 +14,35 @@ data class Settings(
     val ftpUser: String = "nikon",
     val ftpPassword: String = "",
     val ftpPort: Int = 12345,
+    /** Remote mode only: the camera's address when the app does not manage Wi-Fi. */
+    val cameraAddress: String = "",
 ) {
-    fun problem(): String? = when {
+    /** The camera uses a separate network and key for each kind of connection. */
+    enum class Profile(val prefs: String) { TRANSFER("settings"), REMOTE("remote") }
+
+    fun transferProblem(): String? = when {
         ftpUser.isBlank() -> "Enter an FTP username"
         ftpPassword.isBlank() -> "Enter an FTP password"
         ftpPort !in 1024..65535 -> "FTP port must be between 1024 and 65535"
+        else -> wifiProblem()
+    }
+
+    fun remoteProblem(): String? = when {
+        !manageWifi && !IPV4.matches(cameraAddress) -> "Enter the camera's IP address, such as 192.168.1.1"
+        else -> wifiProblem()
+    }
+
+    private fun wifiProblem(): String? = when {
         manageWifi && ssid.isBlank() -> "Enter the camera's Wi-Fi name, or turn off automatic Wi-Fi"
         manageWifi && wifiKey.length < 8 -> "The camera's Wi-Fi key must be at least 8 characters"
         else -> null
     }
 
     companion object {
-        private const val PREFS = "settings"
+        private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
 
-        fun load(context: Context): Settings {
-            val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        fun load(context: Context, profile: Profile = Profile.TRANSFER): Settings {
+            val p = context.getSharedPreferences(profile.prefs, Context.MODE_PRIVATE)
             val d = Settings()
             return Settings(
                 manageWifi = p.getBoolean("manageWifi", d.manageWifi),
@@ -40,11 +54,12 @@ data class Settings(
                 ftpUser = p.getString("ftpUser", d.ftpUser)!!,
                 ftpPassword = p.getString("ftpPassword", d.ftpPassword)!!,
                 ftpPort = p.getInt("ftpPort", d.ftpPort),
+                cameraAddress = p.getString("cameraAddress", d.cameraAddress)!!,
             )
         }
 
-        fun save(context: Context, s: Settings) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+        fun save(context: Context, s: Settings, profile: Profile = Profile.TRANSFER) {
+            context.getSharedPreferences(profile.prefs, Context.MODE_PRIVATE).edit {
                 putBoolean("manageWifi", s.manageWifi)
                 putString("ssid", s.ssid)
                 putString("wifiKey", s.wifiKey)
@@ -54,18 +69,19 @@ data class Settings(
                 putString("ftpUser", s.ftpUser)
                 putString("ftpPassword", s.ftpPassword)
                 putInt("ftpPort", s.ftpPort)
+                putString("cameraAddress", s.cameraAddress)
             }
         }
 
         /** Remembers the camera's access point and channel so later joins are quicker. */
-        fun rememberAccessPoint(context: Context, ssid: String, bssid: String?, frequency: Int) {
-            val current = load(context)
+        fun rememberAccessPoint(context: Context, profile: Profile, ssid: String, bssid: String?, frequency: Int) {
+            val current = load(context, profile)
             if (current.ssid != ssid) return
             val updated = current.copy(
                 bssid = bssid ?: current.bssid,
                 frequency = if (frequency > 0) frequency else current.frequency,
             )
-            if (updated != current) save(context, updated)
+            if (updated != current) save(context, updated, profile)
         }
     }
 }

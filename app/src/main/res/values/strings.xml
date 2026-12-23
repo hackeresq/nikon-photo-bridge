@@ -26,4 +26,17 @@
     <string name="manage_wifi">Join the camera\'s Wi-Fi automatically</string>
     <string name="manage_wifi_help">Turn this off if the camera and phone share another network, such as home Wi-Fi.</string>
     <string name="last_photo">Last received photo</string>
+    <string name="remote">Remote control</string>
+    <string name="remote_open">Remote shutter and live view</string>
+    <string name="remote_help">The camera only does one kind of connection at a time, so photos do not transfer over FTP while remote control is on. On the camera, switch on a direct Wi-Fi connection for a smart device or a computer instead of the FTP profile.</string>
+    <string name="hint_camera_address">Camera IP address</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="shutter">Take photo</string>
+    <string name="autofocus">Focus before each photo</string>
+    <string name="live_view">Live view from the camera</string>
+    <string name="copy_log">Copy connection log</string>
+    <string name="log_copied">Connection log copied</string>
+    <string name="licenses">Open source licenses</string>
+    <string name="close">Close</string>
 </resources>

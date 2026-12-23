@@ -17,27 +17,38 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = buildNumber
-        versionName = "0.1.$buildNumber"
+        versionName = "0.2.$buildNumber"
+
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
-    signingConfigs {
-        // A fixed key kept in the repo so every build has the same signature and
-        // updates install over each other. This is a personal sideloaded app.
-        create("bridge") {
-            storeFile = rootProject.file("signing/bridge.jks")
-            storePassword = "photobridge"
-            keyAlias = "bridge"
-            keyPassword = "photobridge"
+    // The release key lives outside the repository. CI takes it from GitHub secrets.
+    // Without it, release builds come out unsigned and debug builds use the local debug key.
+    val signingKey = System.getenv("SIGNING_KEY_FILE")
+    if (signingKey != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(signingKey)
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = "photobridge"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
+            }
         }
     }
 
     buildTypes {
-        debug {
-            signingConfig = signingConfigs.getByName("bridge")
-        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("bridge")
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
 

@@ -1,9 +1,10 @@
 name: Build
 
+# Runs only when asked: from the Actions tab, or by pushing a version tag such as v0.2.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: write
@@ -13,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - uses: actions/setup-java@v4
         with:
@@ -21,7 +24,21 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Load the signing key
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEY_BASE64" ] || [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::error::Add the SIGNING_KEY_BASE64 and SIGNING_PASSWORD repository secrets first."
+            exit 1
+          fi
+          echo "$SIGNING_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
       - name: Test and build
+        env:
+          SIGNING_KEY_FILE: ${{ runner.temp }}/release.jks
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: ./gradlew testReleaseUnitTest assembleRelease
 
       - name: Publish APK as a release

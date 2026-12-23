@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import java.net.Inet4Address
+import java.net.InetAddress
 
 /**
  * Keeps the phone joined to the camera's own Wi-Fi network as a local-only link.
@@ -24,6 +25,7 @@ import java.net.Inet4Address
  */
 class CameraLink(
     private val context: Context,
+    private val profile: Settings.Profile,
     private val ssid: String,
     private val passphrase: String,
     private val wpa3: Boolean,
@@ -31,7 +33,7 @@ class CameraLink(
 ) {
     interface Listener {
         fun onSearching()
-        fun onJoined(phoneIp: String?)
+        fun onJoined(network: Network, properties: LinkProperties)
         fun onLeft()
     }
 
@@ -61,7 +63,7 @@ class CameraLink(
         if (stopped) return
         release()
 
-        val known = Settings.load(context).takeIf { it.ssid == ssid }
+        val known = Settings.load(context, profile).takeIf { it.ssid == ssid }
         val specifier = WifiNetworkSpecifier.Builder().apply {
             setSsid(ssid)
             if (wpa3) setWpa3Passphrase(passphrase) else setWpa2Passphrase(passphrase)
@@ -92,18 +94,14 @@ class CameraLink(
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 val info = capabilities.transportInfo as? WifiInfo ?: return
                 Settings.rememberAccessPoint(
-                    context, ssid,
+                    context, profile, ssid,
                     bssid = info.bssid?.takeIf { it != PLACEHOLDER_BSSID },
                     frequency = info.frequency,
                 )
             }
 
             override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
-                val ip = properties.linkAddresses
-                    .map { it.address }
-                    .firstOrNull { it is Inet4Address }
-                    ?.hostAddress
-                listener.onJoined(ip)
+                listener.onJoined(network, properties)
             }
 
             override fun onLost(network: Network) {
@@ -150,3 +148,14 @@ class CameraLink(
         const val PLACEHOLDER_BSSID = "02:00:00:00:00:00"
     }
 }
+
+/** The phone's own address on this network. */
+val LinkProperties.phoneIp: String?
+    get() = linkAddresses.map { it.address }.firstIpv4()
+
+/** The camera's address when it hosts the network: whoever handed the phone its own address. */
+val LinkProperties.hostIp: String?
+    get() = dhcpServerAddress?.hostAddress ?: routes.mapNotNull { it.gateway }.firstIpv4()
+
+private fun List<InetAddress>.firstIpv4(): String? =
+    firstOrNull { it is Inet4Address && !it.isAnyLocalAddress }?.hostAddress

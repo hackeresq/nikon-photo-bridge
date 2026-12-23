@@ -1,13 +1,18 @@
 package com.hackeresq.photobridge
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
@@ -29,9 +34,16 @@ data class NearbyNetwork(val ssid: String, val bssid: String, val wpa3Only: Bool
     }
 }
 
-/** Dialog listing nearby Wi-Fi networks. The caller must already hold precise location access. */
-class WifiPicker(private val context: Context, private val onPicked: (NearbyNetwork) -> Unit) {
-    private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
+/**
+ * Lets the user choose from nearby Wi-Fi networks, asking for location access if needed.
+ * Create it while the activity is being constructed, as permission requests require.
+ */
+class WifiPicker(private val context: AppCompatActivity, private val onPicked: (NearbyNetwork) -> Unit) {
+    private val wifi by lazy { context.applicationContext.getSystemService(WifiManager::class.java) }
+    private val askLocation =
+        context.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (hasPreciseLocation()) open() else toast(R.string.location_needed)
+        }
     private var dialog: AlertDialog? = null
 
     private val scanFinished = object : BroadcastReceiver() {
@@ -42,8 +54,28 @@ class WifiPicker(private val context: Context, private val onPicked: (NearbyNetw
     }
     private var registered = false
 
-    fun open() {
+    fun choose() {
+        if (hasPreciseLocation()) {
+            open()
+        } else {
+            askLocation.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            )
+        }
+    }
+
+    private fun hasPreciseLocation() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun toast(message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+
+    private fun open() {
         close()
+        if (!context.getSystemService(LocationManager::class.java).isLocationEnabled) {
+            toast(R.string.location_off)
+            return
+        }
         ContextCompat.registerReceiver(
             context,
             scanFinished,
@@ -82,7 +114,7 @@ class WifiPicker(private val context: Context, private val onPicked: (NearbyNetw
             NearbyNetwork.from(wifi.scanResults.map(::toNetwork))
         } catch (e: SecurityException) {
             close()
-            Toast.makeText(context, R.string.location_needed, Toast.LENGTH_LONG).show()
+            toast(R.string.location_needed)
             return
         }
         val builder = MaterialAlertDialogBuilder(context)

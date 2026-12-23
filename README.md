@@ -14,9 +14,8 @@ using the camera's built-in FTP upload. It replaces SnapBridge for photo transfe
 
 ## Install
 
-Every push to `main` builds an APK. Open the repository's **Releases** page on the
-phone, download `photo-bridge.apk` from the latest release and install it. Builds are
-signed with the same key, so each one installs over the last.
+Open the repository's **Releases** page on the phone, download `photo-bridge.apk` from
+the latest release and install it. It needs Android 12 or newer on a 64-bit ARM phone.
 
 ## Set up
 
@@ -42,11 +41,34 @@ If the camera and phone are both on another network, such as home Wi-Fi with the
 camera in station mode, turn off **Join the camera's Wi-Fi automatically** and the app
 only runs the receiver.
 
+## Remote control
+
+**Remote shutter and live view** is a separate mode built on
+[libgphoto2](https://github.com/gphoto/libgphoto2). The camera only does one kind of
+connection at a time, so FTP transfer is off while it runs. Photos are saved to the
+camera's card and copied to `DCIM/Nikon`; for RAW + JPEG only the JPEG is copied.
+
+It has not been confirmed on a Z5II yet. The camera may insist on a pairing step that
+libgphoto2 does not have. If connecting fails, **Copy connection log** shows what the
+camera answered.
+
 ## Build
 
 ```
-./gradlew assembleRelease testReleaseUnitTest
+git submodule update --init
+./gradlew assembleDebug testDebugUnitTest
 ```
 
-The signing key in `signing/` exists only so that builds install over each other.
-It is not a secret worth protecting, but do not reuse it for anything else.
+Release builds run on GitHub only when started from the **Actions** tab or by pushing a
+tag such as `v0.2`. They need two repository secrets:
+
+- `SIGNING_KEY_BASE64`: the signing key file (alias `photobridge`), base64 encoded
+- `SIGNING_PASSWORD`: its password
+
+Keep a private backup of both. An update only installs over an app signed with the same key.
+
+## Licenses
+
+libgphoto2 is LGPL 2.1 and is built from unmodified source as separate shared libraries.
+All third-party licenses are in `app/src/main/assets/licenses.txt` and in the app under
+**Open source licenses**.
