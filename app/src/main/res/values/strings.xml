@@ -66,4 +66,6 @@
     <string name="dont_show_again">Don\'t show again</string>
     <string name="instructions_title">Before you connect</string>
     <string name="continue_action">Continue</string>
+    <string name="open_folder">Open photo folder</string>
+    <string name="no_file_manager">No app on this phone can open the folder. Look for %1$s in your file manager.</string>
 </resources>

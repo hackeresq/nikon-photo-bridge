@@ -2,6 +2,7 @@ package com.hackeresq.photobridge
 
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
@@ -25,6 +26,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.activeNote.visibility = if (BridgeState.state.value.running) View.VISIBLE else View.GONE
         binding.pickWifi.setOnClickListener { wifiPicker.choose() }
         binding.licenses.setOnClickListener { showLicenses() }
+        binding.openFolder.setOnClickListener { openFolder() }
 
         binding.manageWifi.setOnCheckedChangeListener { _, _ -> showWifiFields() }
         binding.ftpPort.doAfterTextChanged {
@@ -114,6 +116,13 @@ class SettingsActivity : AppCompatActivity() {
         storageFolderLayout.error = problem
         if (problem == null) {
             storageFolderLayout.helperText = getString(R.string.storage_result, "${selectedBase()}/$folder")
+        }
+    }
+
+    private fun openFolder() {
+        val folder = read().photoFolder
+        if (!PhotoFolder.open(this, folder)) {
+            Toast.makeText(this, getString(R.string.no_file_manager, folder), Toast.LENGTH_LONG).show()
         }
     }
 

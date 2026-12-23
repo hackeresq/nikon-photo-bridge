@@ -1,7 +1,9 @@
 package com.hackeresq.photobridge
 
 import android.content.Context
+import android.os.Environment
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
@@ -24,6 +26,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -126,6 +129,22 @@ class ScreensTest {
         assertTrue(saved.wpa3)
         assertNull("belongs to another network", saved.bssid)
         assertNull(saved.transferProblem())
+    }
+
+    @Test
+    fun opensThePhotoFolder() {
+        File(Environment.getExternalStorageDirectory(), "Pictures/Trip").mkdirs()
+        Settings.save(context, Settings(storageBase = Settings.PICTURES, storageFolder = "Trip"))
+        val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+
+        tap(page.get().findViewById(R.id.openFolder))
+        val opened = shadowOf(page.get()).nextStartedActivity
+        assertEquals("primary:Pictures/Trip", DocumentsContract.getDocumentId(opened.data))
+
+        // Not there until the first photo is saved, so its parent opens instead.
+        page.get().findViewById<EditText>(R.id.storageFolder).setText("Later")
+        tap(page.get().findViewById(R.id.openFolder))
+        assertEquals("primary:Pictures", DocumentsContract.getDocumentId(shadowOf(page.get()).nextStartedActivity.data))
     }
 
     @Test
