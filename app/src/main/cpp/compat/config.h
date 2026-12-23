@@ -23,6 +23,10 @@
 #define HAVE_GMTIME_R 1
 #define HAVE_SETENV 1
 #define HAVE_VA_COPY 1
+#define HAVE_SNPRINTF 1
+#define HAVE_LOCALTIME_R 1
+#define HAVE_LSTAT 1
+#define HAVE_STRNCPY 1
 #define HAVE_FCNTL_H 1
 #define HAVE_LIMITS_H 1
 #define HAVE_UNISTD_H 1

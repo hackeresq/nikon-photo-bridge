@@ -19,6 +19,7 @@ string(REGEX REPLACE "#mesondefine ([A-Z0-9_]+)" "/* #undef \\1 */" ENDIAN "${EN
 file(GENERATE OUTPUT ${GEN}/libgphoto2/gphoto2-endian.h CONTENT "${ENDIAN}")
 
 add_compile_options(-Wno-unused-parameter -Wno-pointer-sign)
+add_compile_definitions(_GPHOTO2_INTERNAL_CODE)
 # Newer Android devices use 16 KB memory pages.
 add_link_options(-Wl,-z,max-page-size=16384)
 
@@ -50,7 +51,6 @@ add_library(gphoto2 SHARED
     ${GP}/libgphoto2/gphoto2-version.c
     ${GP}/libgphoto2/gphoto2-widget.c
     ${GP}/libgphoto2/jpeg.c)
-target_compile_definitions(gphoto2 PRIVATE _GPHOTO2_INTERNAL_CODE)
 target_link_libraries(gphoto2 PUBLIC gphoto2_port)
 
 # Loaded by name at run time; see compat/ltdl.h.
@@ -60,7 +60,6 @@ target_link_libraries(gp_ptpip PRIVATE gphoto2_port)
 add_library(gp_ptp2 SHARED
     ${GP}/camlibs/ptp2/chdk.c
     ${GP}/camlibs/ptp2/config.c
-    ${GP}/camlibs/ptp2/eos-lv-histogram.c
     ${GP}/camlibs/ptp2/fujiptpip.c
     ${GP}/camlibs/ptp2/library.c
     ${GP}/camlibs/ptp2/olympus-wrap.c
