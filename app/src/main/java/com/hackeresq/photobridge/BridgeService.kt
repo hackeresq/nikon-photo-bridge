@@ -34,6 +34,7 @@ import java.util.concurrent.Executors
 class BridgeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+    private val gallery by lazy { GalleryWriter(this) }
     private var receiver: FtpReceiver? = null
     private var link: CameraLink? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -101,6 +102,7 @@ class BridgeService : Service() {
             password = settings.ftpPassword,
             stagingDir = stagingDir,
             events = ftpEvents,
+            mirror = gallery,
         )
         receiver = ftp
         worker.execute {
@@ -200,7 +202,12 @@ class BridgeService : Service() {
         }
 
         override fun onFileReceived(file: File) {
-            worker.execute { importFile(file) }
+            worker.execute { finishFile(file) }
+        }
+
+        override fun onUploadInterrupted(file: File) {
+            BridgeState.log("${file.name} was cut off, the photo may be incomplete")
+            BridgeState.update { it.finished(file) }
         }
 
         override fun onCommand(line: String) {
@@ -221,9 +228,9 @@ class BridgeService : Service() {
     private fun UiState.finished(file: File) =
         if (uploading == file) copy(uploading = null, uploadedBytes = 0) else this
 
-    private fun importFile(file: File) {
+    private fun finishFile(file: File) {
         try {
-            val uri = MediaSaver.save(this, file)
+            val uri = gallery.finish(file)
             if (uri != null) {
                 BridgeState.log("Saved ${file.name} (${file.length() / 1024} KB)")
                 BridgeState.update {

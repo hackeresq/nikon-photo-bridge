@@ -9,8 +9,9 @@ using the camera's built-in FTP upload. It replaces SnapBridge for photo transfe
   photo over FTP.
 - The app joins the camera's network as a local-only link, so the phone keeps its
   normal internet connection, and rejoins when the camera wakes from sleep.
-- A built-in FTP receiver accepts the files and saves them to `DCIM/Nikon`, where
-  gallery apps pick them up immediately.
+- A built-in FTP receiver writes the files straight to `DCIM/Nikon` as they arrive. An
+  interrupted upload can leave an incomplete photo there. If the camera sends it again
+  while the bridge is still on, the incomplete one is replaced.
 
 ## Install
 

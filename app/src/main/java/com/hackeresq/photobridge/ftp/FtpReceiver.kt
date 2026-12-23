@@ -6,6 +6,7 @@ import org.apache.ftpserver.FtpServerFactory
 import org.apache.ftpserver.ftplet.Authentication
 import org.apache.ftpserver.ftplet.AuthenticationFailedException
 import org.apache.ftpserver.ftplet.DefaultFtplet
+import org.apache.ftpserver.ftplet.FtpReply
 import org.apache.ftpserver.ftplet.FtpRequest
 import org.apache.ftpserver.ftplet.FtpSession
 import org.apache.ftpserver.ftplet.Ftplet
@@ -34,6 +35,7 @@ class FtpReceiver(
     private val password: String,
     private val stagingDir: File,
     private val events: Events,
+    private val mirror: UploadMirror = UploadMirror { _, _ -> null },
 ) {
     interface Events {
         fun onCameraConnected(address: String)
@@ -41,6 +43,8 @@ class FtpReceiver(
         /** [file] fills up on disk while the transfer runs. It may not exist yet. */
         fun onUploadStarted(file: File)
         fun onFileReceived(file: File)
+        /** The transfer of [file] stopped early. The camera may send it again. */
+        fun onUploadInterrupted(file: File)
         fun onCommand(line: String)
     }
 
@@ -60,6 +64,7 @@ class FtpReceiver(
         val factory = FtpServerFactory().also {
             it.addListener("default", listener.createListener())
             it.userManager = SingleUserManager(username, password, stagingDir)
+            it.fileSystem = MirroredFileSystem(mirror)
             it.ftplets = mutableMapOf<String, Ftplet>("bridge" to BridgeFtplet())
             it.connectionConfig = ConnectionConfigFactory().apply {
                 isAnonymousLoginEnabled = false
@@ -84,6 +89,15 @@ class FtpReceiver(
             val shown = if (command == "PASS") "PASS ****" else request.requestLine
             events.onCommand(shown)
             return super.beforeCommand(session, request)
+        }
+
+        override fun afterCommand(session: FtpSession, request: FtpRequest, reply: FtpReply?): FtpletResult? {
+            // The library calls onUploadEnd for failed uploads too. Only the reply tells them apart.
+            if (request.command.equals("STOR", ignoreCase = true) && reply?.isPositive != true) {
+                target(session, request.argument)?.let(events::onUploadInterrupted)
+                return FtpletResult.DEFAULT
+            }
+            return super.afterCommand(session, request, reply)
         }
 
         override fun onLogin(session: FtpSession, request: FtpRequest): FtpletResult {
