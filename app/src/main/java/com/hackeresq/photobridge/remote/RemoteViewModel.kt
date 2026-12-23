@@ -117,7 +117,10 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
                     openCamera(address)
                 } catch (e: GPhotoException) {
                     log = GPhoto.connectLog()
-                    throw e
+                    if (!e.isNetworkError) throw e
+                    val check = PortCheck.run(address)
+                    log += "\nPort ${PortCheck.PTP_IP_PORT} on $address: ${check.detail}"
+                    throw if (check.advice != null) GPhotoException(check.advice, e.code) else e
                 }
                 runLiveView()
             } catch (e: GPhotoException) {
