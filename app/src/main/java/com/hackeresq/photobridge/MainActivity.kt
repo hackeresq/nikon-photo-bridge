@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
+import android.text.format.Formatter
 import android.util.Size
 import android.view.View
 import android.widget.Toast
@@ -21,12 +22,16 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var shownUri: Uri? = null
+    private var showingPartial = false
 
     private val askNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { startBridge() }
@@ -81,7 +86,8 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                BridgeState.state.collect(::render)
+                launch { BridgeState.state.collect(::render) }
+                launch { showIncomingPhoto() }
             }
         }
     }
@@ -183,7 +189,7 @@ class MainActivity : AppCompatActivity() {
         statusCamera.text = "Camera: " + when {
             state.serverError != null -> "receiver error (${state.serverError})"
             !state.running -> "-"
-            state.uploading != null -> "sending ${state.uploading}"
+            state.uploading != null -> "sending ${state.uploading.name}"
             state.cameraConnected -> "connected"
             else -> "not connected"
         }
@@ -194,14 +200,42 @@ class MainActivity : AppCompatActivity() {
         cameraPort.text = "Port: ${state.ftpPort}"
         cameraLogin.text = "Server type: FTP   Username: ${state.ftpUser}"
 
-        lastCard.visibility = if (state.lastUri != null) View.VISIBLE else View.GONE
-        lastName.text = state.lastName
+        lastCard.visibility = if (state.lastUri != null || state.uploading != null) View.VISIBLE else View.GONE
+        lastTitle.setText(if (state.uploading != null) R.string.receiving else R.string.section_last)
+        lastName.text = state.uploading
+            ?.let { "${it.name}  ${Formatter.formatShortFileSize(this@MainActivity, state.uploadedBytes)}" }
+            ?: state.lastName
         if (state.lastUri != shownUri) {
             shownUri = state.lastUri
             state.lastUri?.let(::loadThumbnail)
+        } else if (state.uploading == null && showingPartial) {
+            // The transfer ended without a new photo, so go back to the last complete one.
+            lastImage.setImageBitmap(null)
+            state.lastUri?.let(::loadThumbnail)
         }
+        if (state.uploading == null) showingPartial = false
 
         log.text = state.log.asReversed().joinToString("\n")
+    }
+
+    /** Redraws the photo being received as more of it arrives. */
+    private suspend fun showIncomingPhoto() {
+        BridgeState.state
+            .map { it.uploading to it.uploadedBytes }
+            .distinctUntilChanged()
+            .conflate()
+            .collect { (file, bytes) ->
+                if (file == null || bytes == 0L) return@collect
+                val bitmap = if (PartialImage.isSupported(file)) {
+                    withContext(Dispatchers.IO) { PartialImage.decode(file) } ?: return@collect
+                } else {
+                    null
+                }
+                if (BridgeState.state.value.uploading == file) {
+                    showingPartial = true
+                    binding.lastImage.setImageBitmap(bitmap)
+                }
+            }
     }
 
     private fun loadThumbnail(uri: Uri) {

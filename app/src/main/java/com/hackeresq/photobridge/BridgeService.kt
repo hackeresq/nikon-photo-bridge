@@ -19,9 +19,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.Inet4Address
 import java.util.concurrent.ExecutorService
@@ -188,10 +190,11 @@ class BridgeService : Service() {
             BridgeState.update { it.copy(cameraConnected = false, uploading = null) }
         }
 
-        override fun onUploadStarted(name: String) {
+        override fun onUploadStarted(file: File) {
             // Keep the CPU awake for the length of one transfer, not for the whole session.
             wakeLock?.acquire(TRANSFER_WAKE_MS)
-            BridgeState.update { it.copy(uploading = name) }
+            BridgeState.update { it.copy(uploading = file, uploadedBytes = 0) }
+            scope.launch { followUpload(file) }
         }
 
         override fun onFileReceived(file: File) {
@@ -203,25 +206,38 @@ class BridgeService : Service() {
         }
     }
 
+    /** Publishes how much of [file] has arrived until the upload ends or another one starts. */
+    private suspend fun followUpload(file: File) {
+        while (BridgeState.state.value.uploading == file) {
+            val size = withContext(Dispatchers.IO) { file.length() }
+            BridgeState.update { if (it.uploading == file) it.copy(uploadedBytes = size) else it }
+            delay(PROGRESS_INTERVAL_MS)
+        }
+    }
+
+    /** Clears the upload in progress, unless the camera has already moved on to the next file. */
+    private fun UiState.finished(file: File) =
+        if (uploading == file) copy(uploading = null, uploadedBytes = 0) else this
+
     private fun importFile(file: File) {
         try {
             val uri = MediaSaver.save(this, file)
             if (uri != null) {
                 BridgeState.log("Saved ${file.name} (${file.length() / 1024} KB)")
                 BridgeState.update {
-                    it.copy(received = it.received + 1, lastName = file.name, lastUri = uri, uploading = null)
+                    it.finished(file).copy(received = it.received + 1, lastName = file.name, lastUri = uri)
                 }
             }
         } catch (e: Exception) {
             BridgeState.log("Could not save ${file.name}: ${e.message}")
-            BridgeState.update { it.copy(uploading = null) }
+            BridgeState.update { it.finished(file) }
         } finally {
             // Leave the received copy in place briefly in case the camera checks it, then clear it.
             val cutoff = System.currentTimeMillis() - STAGING_KEEP_MS
             stagingDir.walkBottomUp()
                 .filter { it.isFile && it != file && it.lastModified() < cutoff }
                 .forEach { it.delete() }
-            wakeLock?.let { if (it.isHeld) it.release() }
+            if (BridgeState.state.value.uploading == null) wakeLock?.let { if (it.isHeld) it.release() }
         }
     }
 
@@ -281,6 +297,7 @@ class BridgeService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.hackeresq.photobridge.STOP"
         private const val TRANSFER_WAKE_MS = 120_000L
+        private const val PROGRESS_INTERVAL_MS = 150L
         private const val STAGING_KEEP_MS = 120_000L
 
         fun start(context: Context) {

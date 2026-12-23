@@ -127,6 +127,14 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <TextView
+                    android:id="@+id/lastTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="12dp"
+                    android:text="@string/section_last"
+                    android:textAppearance="?attr/textAppearanceTitleSmall" />
+
                 <ImageView
                     android:id="@+id/lastImage"
                     android:layout_width="match_parent"

@@ -38,7 +38,8 @@ class FtpReceiver(
     interface Events {
         fun onCameraConnected(address: String)
         fun onCameraDisconnected()
-        fun onUploadStarted(name: String)
+        /** [file] fills up on disk while the transfer runs. It may not exist yet. */
+        fun onUploadStarted(file: File)
         fun onFileReceived(file: File)
         fun onCommand(line: String)
     }
@@ -100,7 +101,7 @@ class FtpReceiver(
         }
 
         override fun onUploadStart(session: FtpSession, request: FtpRequest): FtpletResult {
-            events.onUploadStarted(File(request.argument ?: "").name)
+            target(session, request.argument)?.let(events::onUploadStarted)
             return FtpletResult.DEFAULT
         }
 
@@ -118,12 +119,14 @@ class FtpReceiver(
             return FtpletResult.DEFAULT
         }
 
-        private fun resolve(session: FtpSession, argument: String?): File? {
+        private fun resolve(session: FtpSession, argument: String?): File? =
+            target(session, argument)?.takeIf { it.isFile }
+
+        private fun target(session: FtpSession, argument: String?): File? {
             if (argument.isNullOrBlank()) return null
-            val file = runCatching {
+            return runCatching {
                 session.fileSystemView.getFile(argument)?.physicalFile as? File
             }.getOrNull()
-            return file?.takeIf { it.isFile }
         }
     }
 

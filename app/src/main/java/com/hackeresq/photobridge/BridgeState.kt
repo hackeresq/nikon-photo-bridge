@@ -4,6 +4,7 @@ import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -17,7 +18,8 @@ data class UiState(
     val ftpUser: String = "",
     val serverError: String? = null,
     val cameraConnected: Boolean = false,
-    val uploading: String? = null,
+    val uploading: File? = null,
+    val uploadedBytes: Long = 0,
     val received: Int = 0,
     val lastName: String? = null,
     val lastUri: Uri? = null,

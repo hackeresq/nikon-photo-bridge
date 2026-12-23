@@ -22,6 +22,7 @@ class FtpReceiverTest {
     private var port = 0
 
     private val received = CopyOnWriteArrayList<File>()
+    private val started = CopyOnWriteArrayList<File>()
     private val connected = CountDownLatch(1)
     private val disconnected = CountDownLatch(1)
 
@@ -32,7 +33,7 @@ class FtpReceiverTest {
         receiver = FtpReceiver(port, "nikon", "secret", dir, object : FtpReceiver.Events {
             override fun onCameraConnected(address: String) = connected.countDown()
             override fun onCameraDisconnected() = disconnected.countDown()
-            override fun onUploadStarted(name: String) = Unit
+            override fun onUploadStarted(file: File) { started += file }
             override fun onFileReceived(file: File) { received += file }
             override fun onCommand(line: String) = Unit
         })
@@ -117,6 +118,31 @@ class FtpReceiverTest {
         assertTrue(ftp.rename("upload.tmp", "DSC_0003.JPG"))
         awaitReceived(1)
         assertEquals(listOf("DSC_0003.JPG"), received.map { it.name })
+        ftp.disconnect()
+    }
+
+    @Test
+    fun fileGrowsOnDiskWhileTheUploadIsStillRunning() {
+        val (ftp, ok) = client()
+        assertTrue(ok)
+        ftp.enterLocalPassiveMode()
+        ftp.setFileType(FTP.BINARY_FILE_TYPE)
+        val out = ftp.storeFileStream("DSC_0004.JPG")
+        out.write(ByteArray(500_000))
+        out.flush()
+
+        val deadline = System.currentTimeMillis() + 5_000
+        while ((started.firstOrNull()?.length() ?: 0) < 400_000 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+        }
+        assertEquals("DSC_0004.JPG", started.single().name)
+        assertTrue(started.single().length() >= 400_000)
+        assertTrue(received.isEmpty())
+
+        out.close()
+        assertTrue(ftp.completePendingCommand())
+        awaitReceived(1)
+        assertEquals(started.single(), received.single())
         ftp.disconnect()
     }
 
