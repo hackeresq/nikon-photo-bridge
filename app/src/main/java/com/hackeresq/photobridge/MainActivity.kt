@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) {
             supportFragmentManager.commit { replace(R.id.screen, TransferFragment()) }
+            if (Settings.load(this).needsSetup) startActivity(Intent(this, SetupActivity::class.java))
         }
         val showsRemote = supportFragmentManager.findFragmentById(R.id.screen) is RemoteFragment
         binding.modes.check(if (showsRemote) R.id.modeRemote else R.id.modeTransfer)

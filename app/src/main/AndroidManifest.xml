@@ -39,6 +39,13 @@
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:label="@string/setup"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".BridgeService"
             android:exported="false"

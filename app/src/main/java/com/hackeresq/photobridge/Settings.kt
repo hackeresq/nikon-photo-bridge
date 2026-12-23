@@ -20,14 +20,21 @@ data class Settings(
     val storageBase: String = DCIM,
     val storageFolder: String = "Nikon",
     val skipInstructions: Boolean = false,
+    /** The setup guide was finished or skipped. */
+    val setupDone: Boolean = false,
 ) {
     /** The folder photos are saved in, relative to the phone's shared storage. */
     val photoFolder: String get() = "$storageBase/$storageFolder"
 
-    fun transferProblem(): String? = when {
+    /** True on a fresh install. Phones set up before the guide existed do not need it. */
+    val needsSetup: Boolean get() = !setupDone && ssid.isBlank() && ftpPassword.isBlank()
+
+    fun transferProblem(): String? = ftpProblem() ?: wifiProblem()
+
+    fun ftpProblem(): String? = when {
         ftpUser.isBlank() -> "Enter an FTP username"
         ftpPassword.isBlank() -> "Enter an FTP password"
-        else -> portProblem(ftpPort) ?: wifiProblem()
+        else -> portProblem(ftpPort)
     }
 
     fun remoteProblem(): String? = when {
@@ -35,7 +42,7 @@ data class Settings(
         else -> wifiProblem()
     }
 
-    private fun wifiProblem(): String? = when {
+    fun wifiProblem(): String? = when {
         manageWifi && ssid.isBlank() -> "Enter the camera's Wi-Fi name, or turn off automatic Wi-Fi"
         manageWifi && wifiKey.length < 8 -> "The camera's Wi-Fi key must be at least 8 characters"
         else -> null
@@ -77,6 +84,7 @@ data class Settings(
                 storageBase = p.getString("storageBase", d.storageBase)!!.takeIf { it in STORAGE_BASES } ?: d.storageBase,
                 storageFolder = p.getString("storageFolder", d.storageFolder)!!,
                 skipInstructions = p.getBoolean("skipInstructions", d.skipInstructions),
+                setupDone = p.getBoolean("setupDone", d.setupDone),
             )
         }
 
@@ -95,6 +103,7 @@ data class Settings(
                 putString("storageBase", s.storageBase)
                 putString("storageFolder", s.storageFolder)
                 putBoolean("skipInstructions", s.skipInstructions)
+                putBoolean("setupDone", s.setupDone)
             }
         }
 

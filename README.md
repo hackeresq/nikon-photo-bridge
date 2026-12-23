@@ -20,7 +20,8 @@ the latest release and install it. It needs Android 12 or newer on a 64-bit ARM 
 
 ## Set up
 
-In the app, open settings with the gear icon:
+The app walks you through this the first time it opens. To do it by hand, open settings
+with the gear icon:
 
 1. Tap **Choose from nearby networks** to pick the camera's Wi-Fi, or type its name,
    then enter its key (shown by the camera when creating the FTP profile in direct

@@ -68,4 +68,25 @@
     <string name="continue_action">Continue</string>
     <string name="open_folder">Open photo folder</string>
     <string name="no_file_manager">No app on this phone can open the folder. Look for %1$s in your file manager.</string>
+    <string name="run_setup">Go through setup again</string>
+    <string name="setup">Setup</string>
+    <string name="setup_progress">Step %1$d of %2$d</string>
+    <string name="setup_skip">Skip setup</string>
+    <string name="setup_next">Next</string>
+    <string name="setup_done">Done</string>
+    <!-- The order must match SetupActivity.Step. -->
+    <string-array name="setup_titles">
+        <item>Welcome to Photo Bridge</item>
+        <item>Set up the camera</item>
+        <item>Camera Wi-Fi</item>
+        <item>FTP details</item>
+        <item>Almost done</item>
+    </string-array>
+    <string-array name="setup_bodies">
+        <item>Photos you take can appear on this phone seconds later, sent over the camera\'s own Wi-Fi. You only need to set this up once.\n\nHave your camera next to you, switched on. The menu names here are from the Nikon Z5II and may differ slightly on other cameras.</item>
+        <item>1. On the camera, open the Network menu, then Connect to FTP server, then Network settings.\n\n2. Create a new profile and choose a direct connection, so the camera makes its own Wi-Fi network.\n\n3. The camera shows a Wi-Fi name and key. Leave them on the screen and tap Next.</item>
+        <item>Choose the camera\'s network or type its name, then enter the key the camera shows.</item>
+        <item>These are the login the camera uses to send photos to this phone. Make up a password, then enter the same username, password and port in the camera\'s profile. Capital letters matter.</item>
+        <item>1. Tap Done, then Start bridge. If Android asks to join the camera\'s Wi-Fi, allow it.\n\n2. Once joined, the app shows a server address. Enter it in the camera\'s FTP profile, with server type FTP.\n\n3. On the camera, under Connect to FTP server, open Options and turn on Auto upload. For quick transfers, choose to upload only the JPEG of RAW + JPEG photos.\n\n4. Take a photo. It should appear in the app.\n\nYou can change all of this later with the gear icon.</item>
+    </string-array>
 </resources>

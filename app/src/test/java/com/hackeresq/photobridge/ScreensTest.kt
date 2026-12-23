@@ -132,6 +132,52 @@ class ScreensTest {
     }
 
     @Test
+    fun startsSetupOnlyOnAFreshInstall() {
+        open()
+        val started = shadowOf(main.get()).nextStartedActivity
+        assertEquals(SetupActivity::class.java.name, started.component!!.className)
+
+        Settings.save(context, Settings(ssid = "Z5_2_1234", ftpPassword = "secret"))
+        val again = Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertNull(shadowOf(again.get()).nextStartedActivity)
+    }
+
+    @Test
+    fun setupCollectsWhatIsNeededToConnect() {
+        val setup = Robolectric.buildActivity(SetupActivity::class.java).setup()
+        fun type(id: Int, text: String) = setup.get().findViewById<EditText>(id).setText(text)
+        fun title() = setup.get().findViewById<TextView>(R.id.title).text.toString()
+        fun next() = tap(setup.get().findViewById(R.id.next))
+
+        next()
+        next()
+        assertEquals("Camera Wi-Fi", title())
+        next()
+        assertEquals("missing name keeps it on this step", "Camera Wi-Fi", title())
+        type(R.id.ssid, "Z5_2_1234")
+        type(R.id.wifiKey, "12345678")
+        next()
+        assertEquals("FTP details", title())
+        type(R.id.ftpPassword, "secret")
+        next()
+        next()
+
+        assertTrue(setup.get().isFinishing)
+        val saved = Settings.load(context)
+        assertNull(saved.transferProblem())
+        assertEquals("NIKON", saved.ftpUser)
+        assertFalse(saved.needsSetup)
+    }
+
+    @Test
+    fun skippedSetupDoesNotComeBack() {
+        val setup = Robolectric.buildActivity(SetupActivity::class.java).setup()
+        tap(setup.get().findViewById(R.id.back))
+        assertTrue(setup.get().isFinishing)
+        assertFalse(Settings.load(context).needsSetup)
+    }
+
+    @Test
     fun hidesTheCameraDetailsOncePhotosArrive() {
         open()
         fun shown(state: UiState): Boolean {
