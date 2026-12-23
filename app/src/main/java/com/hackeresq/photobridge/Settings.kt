@@ -16,22 +16,18 @@ data class Settings(
     val ftpPort: Int = 12345,
     /** Remote mode only: the camera's address when the app does not manage Wi-Fi. */
     val cameraAddress: String = "",
+    /** One of [STORAGE_BASES], the shared folders Android lets apps save photos in. */
+    val storageBase: String = DCIM,
+    val storageFolder: String = "Nikon",
+    val skipInstructions: Boolean = false,
 ) {
-    /** These settings with the Wi-Fi part, which both modes share, taken from [other]. */
-    fun withWifiOf(other: Settings) = copy(
-        manageWifi = other.manageWifi,
-        ssid = other.ssid,
-        wifiKey = other.wifiKey,
-        wpa3 = other.wpa3,
-        bssid = other.bssid,
-        frequency = other.frequency,
-    )
+    /** The folder photos are saved in, relative to the phone's shared storage. */
+    val photoFolder: String get() = "$storageBase/$storageFolder"
 
     fun transferProblem(): String? = when {
         ftpUser.isBlank() -> "Enter an FTP username"
         ftpPassword.isBlank() -> "Enter an FTP password"
-        ftpPort !in 1024..65535 -> "FTP port must be between 1024 and 65535"
-        else -> wifiProblem()
+        else -> portProblem(ftpPort) ?: wifiProblem()
     }
 
     fun remoteProblem(): String? = when {
@@ -49,6 +45,21 @@ data class Settings(
         private const val PREFS = "settings"
         private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
 
+        const val DCIM = "DCIM"
+        const val PICTURES = "Pictures"
+        val STORAGE_BASES = listOf(DCIM, PICTURES)
+
+        fun portProblem(port: Int?): String? =
+            if (port == null || port !in 1024..65535) "FTP port must be between 1024 and 65535" else null
+
+        fun folderProblem(name: String): String? = when {
+            name.isBlank() -> "Enter a folder name"
+            name.startsWith(".") -> "Folder names cannot start with a dot"
+            name.length > 100 -> "Use a shorter name"
+            name.any { it in "/\\:*?\"<>|" || it.isISOControl() } -> "Folder names cannot contain / \\ : * ? \" < > |"
+            else -> null
+        }
+
         fun load(context: Context): Settings {
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val d = Settings()
@@ -63,6 +74,9 @@ data class Settings(
                 ftpPassword = p.getString("ftpPassword", d.ftpPassword)!!,
                 ftpPort = p.getInt("ftpPort", d.ftpPort),
                 cameraAddress = p.getString("cameraAddress", d.cameraAddress)!!,
+                storageBase = p.getString("storageBase", d.storageBase)!!.takeIf { it in STORAGE_BASES } ?: d.storageBase,
+                storageFolder = p.getString("storageFolder", d.storageFolder)!!,
+                skipInstructions = p.getBoolean("skipInstructions", d.skipInstructions),
             )
         }
 
@@ -78,6 +92,9 @@ data class Settings(
                 putString("ftpPassword", s.ftpPassword)
                 putInt("ftpPort", s.ftpPort)
                 putString("cameraAddress", s.cameraAddress)
+                putString("storageBase", s.storageBase)
+                putString("storageFolder", s.storageFolder)
+                putBoolean("skipInstructions", s.skipInstructions)
             }
         }
 

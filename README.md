@@ -9,7 +9,7 @@ using the camera's built-in FTP upload. It replaces SnapBridge for photo transfe
   photo over FTP.
 - The app joins the camera's network as a local-only link, so the phone keeps its
   normal internet connection, and rejoins when the camera wakes from sleep.
-- A built-in FTP receiver writes the files straight to `DCIM/Nikon` as they arrive. An
+- A built-in FTP receiver writes the files straight to `DCIM/Nikon` (changeable in settings) as they arrive. An
   interrupted upload can leave an incomplete photo there. If the camera sends it again
   while the bridge is still on, the incomplete one is replaced.
 
@@ -20,7 +20,7 @@ the latest release and install it. It needs Android 12 or newer on a 64-bit ARM 
 
 ## Set up
 
-In the app:
+In the app, open settings with the gear icon:
 
 1. Tap **Choose from nearby networks** to pick the camera's Wi-Fi, or type its name,
    then enter its key (shown by the camera when creating the FTP profile in direct
@@ -28,7 +28,7 @@ In the app:
    listing nearby ones needs precise location access.
 2. Enter an FTP username, password and port. Use the same values as in the camera's
    FTP profile.
-3. Tap **Start bridge** and approve the camera's network when Android asks.
+3. Go back, tap **Start bridge** and approve the camera's network when Android asks.
 
 On the camera (**Network menu > Connect to FTP server**), the profile needs:
 
@@ -44,10 +44,10 @@ only runs the receiver.
 
 ## Remote control
 
-**Remote shutter and live view** is a separate mode built on
+**Remote control**, on the switch at the top of the app, is a separate mode built on
 [libgphoto2](https://github.com/gphoto/libgphoto2). The camera only does one kind of
 connection at a time, so FTP transfer is off while it runs. Photos are saved to the
-camera's card and copied to `DCIM/Nikon`; for RAW + JPEG only the JPEG is copied.
+camera's card and copied to the same folder on the phone; for RAW + JPEG only the JPEG is copied.
 
 Both modes share the same Wi-Fi settings. Tap the live view picture to focus on that spot.
 

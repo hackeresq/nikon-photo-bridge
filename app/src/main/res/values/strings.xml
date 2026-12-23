@@ -26,8 +26,6 @@
     <string name="manage_wifi">Join the camera\'s Wi-Fi automatically</string>
     <string name="manage_wifi_help">Turn this off if the camera and phone share another network, such as home Wi-Fi.</string>
     <string name="last_photo">Last received photo</string>
-    <string name="remote">Remote control</string>
-    <string name="remote_open">Remote shutter and live view</string>
     <string name="remote_help">The camera only does one kind of connection at a time, so photos do not transfer over FTP while remote control is on.</string>
     <string name="hint_camera_address">Camera IP address</string>
     <string name="connect">Connect</string>
@@ -39,18 +37,33 @@
     <string name="log_copied">Connection log copied</string>
     <string name="licenses">Open source licenses</string>
     <string name="close">Close</string>
-    <string name="guide_title">How to connect</string>
     <string-array name="transfer_steps">
         <item>Wake the camera. In its Network menu, open Connect to FTP server, then Network settings, and choose your FTP profile. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
         <item>Wait for the phone to join the camera\'s Wi-Fi.</item>
-        <item>Wait for the camera to reach this phone. If it shows an error, check that the server address, port, username and password in its profile match the ones below.</item>
+        <item>Wait for the camera to reach this phone. If it shows an error, check that the server address, port, username and password in its profile match the ones in this app.</item>
         <item>Take a photo. It appears here as it arrives.</item>
     </string-array>
     <string-array name="remote_steps">
         <item>If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
         <item>Still in the Network menu, open Connect to computer, then Network settings. Create a profile with a direct connection to the computer. The exact names may differ slightly.</item>
-        <item>The camera shows a Wi-Fi name and key. Check that they match the ones further down this screen, then tap Connect.</item>
+        <item>The camera shows a Wi-Fi name and key. Check that they match the ones in this app\'s settings, then continue.</item>
         <item>Keep the camera awake while the phone joins its Wi-Fi. If Android asks to join, allow it.</item>
         <item>Wait while the app connects. If the camera asks to confirm or pair, accept it on the camera. If a profile already exists, set Connection type to Camera control.</item>
     </string-array>
+    <string name="mode_transfer">Photo transfer</string>
+    <string name="mode_remote">Remote control</string>
+    <string name="back">Back</string>
+    <string name="section_wifi">Camera Wi-Fi</string>
+    <string name="section_ftp">FTP details</string>
+    <string name="section_storage">Where to save photos</string>
+    <string name="section_instructions">Instructions</string>
+    <string name="storage_dcim">DCIM</string>
+    <string name="storage_pictures">Pictures</string>
+    <string name="hint_folder">Folder name</string>
+    <string name="storage_result">Photos are saved to %1$s</string>
+    <string name="settings_active_note">You are connected now. Changes to Wi-Fi and FTP apply the next time you connect.</string>
+    <string name="skip_instructions">Don\'t show connection instructions</string>
+    <string name="dont_show_again">Don\'t show again</string>
+    <string name="instructions_title">Before you connect</string>
+    <string name="continue_action">Continue</string>
 </resources>

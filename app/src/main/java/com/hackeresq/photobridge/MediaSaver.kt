@@ -3,15 +3,12 @@ package com.hackeresq.photobridge
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Environment
 import android.provider.MediaStore
 import com.hackeresq.photobridge.ftp.MediaTypes
 import java.io.File
 
 /** Copies a received file into the shared gallery so it shows up in photo apps straight away. */
 object MediaSaver {
-    private const val ALBUM = "Nikon"
-
     fun save(context: Context, file: File): Uri? {
         val resolver = context.contentResolver
         val uri = createEntry(context, file.name, pending = true) ?: return null
@@ -49,7 +46,7 @@ object MediaSaver {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, info.mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DCIM}/$ALBUM")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Settings.load(context).photoFolder)
             put(MediaStore.MediaColumns.IS_PENDING, if (pending) 1 else 0)
         }
         return context.contentResolver.insert(collection, values)
