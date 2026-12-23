@@ -11,7 +11,7 @@ data class Settings(
     val bssid: String? = null,
     /** Channel the camera was last seen on, in MHz. 0 when unknown. */
     val frequency: Int = 0,
-    val ftpUser: String = "nikon",
+    val ftpUser: String = "NIKON",
     val ftpPassword: String = "",
     val ftpPort: Int = 12345,
     /** Remote mode only: the camera's address when the app does not manage Wi-Fi. */
