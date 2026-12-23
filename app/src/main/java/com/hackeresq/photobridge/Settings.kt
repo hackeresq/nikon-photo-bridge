@@ -17,8 +17,15 @@ data class Settings(
     /** Remote mode only: the camera's address when the app does not manage Wi-Fi. */
     val cameraAddress: String = "",
 ) {
-    /** The camera uses a separate network and key for each kind of connection. */
-    enum class Profile(val prefs: String) { TRANSFER("settings"), REMOTE("remote") }
+    /** These settings with the Wi-Fi part, which both modes share, taken from [other]. */
+    fun withWifiOf(other: Settings) = copy(
+        manageWifi = other.manageWifi,
+        ssid = other.ssid,
+        wifiKey = other.wifiKey,
+        wpa3 = other.wpa3,
+        bssid = other.bssid,
+        frequency = other.frequency,
+    )
 
     fun transferProblem(): String? = when {
         ftpUser.isBlank() -> "Enter an FTP username"
@@ -39,10 +46,11 @@ data class Settings(
     }
 
     companion object {
+        private const val PREFS = "settings"
         private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
 
-        fun load(context: Context, profile: Profile = Profile.TRANSFER): Settings {
-            val p = context.getSharedPreferences(profile.prefs, Context.MODE_PRIVATE)
+        fun load(context: Context): Settings {
+            val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val d = Settings()
             return Settings(
                 manageWifi = p.getBoolean("manageWifi", d.manageWifi),
@@ -58,8 +66,8 @@ data class Settings(
             )
         }
 
-        fun save(context: Context, s: Settings, profile: Profile = Profile.TRANSFER) {
-            context.getSharedPreferences(profile.prefs, Context.MODE_PRIVATE).edit {
+        fun save(context: Context, s: Settings) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
                 putBoolean("manageWifi", s.manageWifi)
                 putString("ssid", s.ssid)
                 putString("wifiKey", s.wifiKey)
@@ -74,14 +82,14 @@ data class Settings(
         }
 
         /** Remembers the camera's access point and channel so later joins are quicker. */
-        fun rememberAccessPoint(context: Context, profile: Profile, ssid: String, bssid: String?, frequency: Int) {
-            val current = load(context, profile)
+        fun rememberAccessPoint(context: Context, ssid: String, bssid: String?, frequency: Int) {
+            val current = load(context)
             if (current.ssid != ssid) return
             val updated = current.copy(
                 bssid = bssid ?: current.bssid,
                 frequency = if (frequency > 0) frequency else current.frequency,
             )
-            if (updated != current) save(context, updated, profile)
+            if (updated != current) save(context, updated)
         }
     }
 }

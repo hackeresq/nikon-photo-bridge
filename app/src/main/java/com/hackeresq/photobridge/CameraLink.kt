@@ -25,7 +25,6 @@ import java.net.InetAddress
  */
 class CameraLink(
     private val context: Context,
-    private val profile: Settings.Profile,
     private val ssid: String,
     private val passphrase: String,
     private val wpa3: Boolean,
@@ -42,6 +41,7 @@ class CameraLink(
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var stopped = true
     private var retryDelayMs = FIRST_RETRY_MS
+    @Volatile private var trustKnownAccessPoint = true
 
     fun start() {
         handler.post {
@@ -63,13 +63,13 @@ class CameraLink(
         if (stopped) return
         release()
 
-        val known = Settings.load(context, profile).takeIf { it.ssid == ssid }
+        val known = Settings.load(context).takeIf { it.ssid == ssid }
         val specifier = WifiNetworkSpecifier.Builder().apply {
             setSsid(ssid)
             if (wpa3) setWpa3Passphrase(passphrase) else setWpa2Passphrase(passphrase)
             // Naming the exact access point lets Android reuse the earlier approval
             // instead of asking again each time the camera wakes up.
-            known?.bssid?.let { runCatching { setBssid(MacAddress.fromString(it)) } }
+            known?.bssid?.takeIf { trustKnownAccessPoint }?.let { runCatching { setBssid(MacAddress.fromString(it)) } }
             // Checking the camera's last channel first is much quicker than scanning them all.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && known != null && known.frequency > 0) {
                 runCatching { setPreferredChannelsFrequenciesMhz(intArrayOf(known.frequency)) }
@@ -87,6 +87,7 @@ class CameraLink(
 
             override fun onAvailable(network: Network) {
                 joined = network
+                trustKnownAccessPoint = true
                 retryDelayMs = FIRST_RETRY_MS
                 BridgeState.log("Joined camera Wi-Fi \"$ssid\"")
             }
@@ -94,7 +95,7 @@ class CameraLink(
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 val info = capabilities.transportInfo as? WifiInfo ?: return
                 Settings.rememberAccessPoint(
-                    context, profile, ssid,
+                    context, ssid,
                     bssid = info.bssid?.takeIf { it != PLACEHOLDER_BSSID },
                     frequency = info.frequency,
                 )
@@ -114,6 +115,8 @@ class CameraLink(
 
             override fun onUnavailable() {
                 BridgeState.log("Camera Wi-Fi not found, will try again")
+                // The camera may use another access point for its other connection mode.
+                trustKnownAccessPoint = false
                 listener.onLeft()
                 scheduleRetry(this)
             }

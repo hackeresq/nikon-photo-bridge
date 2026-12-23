@@ -119,7 +119,6 @@ class BridgeService : Service() {
         if (settings.manageWifi) {
             link = CameraLink(
                 context = this,
-                profile = Settings.Profile.TRANSFER,
                 ssid = settings.ssid,
                 passphrase = settings.wifiKey,
                 wpa3 = settings.wpa3,

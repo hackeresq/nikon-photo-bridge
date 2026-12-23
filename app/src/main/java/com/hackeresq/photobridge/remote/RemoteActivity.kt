@@ -46,7 +46,7 @@ class RemoteActivity : AppCompatActivity() {
             insets
         }
 
-        showSettings(Settings.load(this, Settings.Profile.REMOTE))
+        showSettings(Settings.load(this))
         binding.manageWifi.setOnCheckedChangeListener { _, _ -> render(model.state.value) }
         binding.pickWifi.setOnClickListener { wifiPicker.choose() }
         binding.autofocus.setOnCheckedChangeListener { _, checked -> model.focusFirst = checked }
@@ -62,6 +62,12 @@ class RemoteActivity : AppCompatActivity() {
                 launch { model.frame.collect(binding.liveView::setImageBitmap) }
             }
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // The main screen shares the Wi-Fi settings and reads them again when it returns.
+        Settings.save(this, readSettings())
     }
 
     override fun onStop() {
@@ -83,7 +89,7 @@ class RemoteActivity : AppCompatActivity() {
             Toast.makeText(this, problem, Toast.LENGTH_LONG).show()
             return
         }
-        Settings.save(this, settings, Settings.Profile.REMOTE)
+        Settings.save(this, settings)
         if (BridgeState.state.value.running) BridgeService.stop(this)
         model.connect(settings)
     }
@@ -105,11 +111,11 @@ class RemoteActivity : AppCompatActivity() {
     }
 
     private fun readSettings(): Settings {
-        val saved = Settings.load(this, Settings.Profile.REMOTE)
+        val saved = Settings.load(this)
         val ssid = binding.ssid.text.toString().trim()
         val picked = pickedNetwork?.takeIf { it.ssid == ssid }
         val known = saved.takeIf { it.ssid == ssid }
-        return Settings(
+        return saved.copy(
             manageWifi = binding.manageWifi.isChecked,
             ssid = ssid,
             wifiKey = binding.wifiKey.text.toString(),

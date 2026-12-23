@@ -60,7 +60,7 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
             BridgeState.state.first { !it.running }
             if (settings.manageWifi) {
                 link = CameraLink(
-                    app, Settings.Profile.REMOTE, settings.ssid, settings.wifiKey, settings.wpa3, linkListener,
+                    app, settings.ssid, settings.wifiKey, settings.wpa3, linkListener,
                 ).also { it.start() }
             } else {
                 startSession(settings.cameraAddress, network = null)

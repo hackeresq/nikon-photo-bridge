@@ -49,6 +49,8 @@ only runs the receiver.
 connection at a time, so FTP transfer is off while it runs. Photos are saved to the
 camera's card and copied to `DCIM/Nikon`; for RAW + JPEG only the JPEG is copied.
 
+Both modes share the same Wi-Fi settings.
+
 It has not been confirmed on a Z5II yet. The camera may insist on a pairing step that
 libgphoto2 does not have. If connecting fails, **Copy connection log** shows what the
 camera answered.

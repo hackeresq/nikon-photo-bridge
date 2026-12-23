@@ -38,6 +38,11 @@ class MainActivity : AppCompatActivity() {
     private val askNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { startBridge() }
 
+    private val remoteScreen =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            showWifiSettings(Settings.load(this))
+        }
+
     private val wifiPicker = WifiPicker(this, ::useNetwork)
     private var pickedNetwork: NearbyNetwork? = null
 
@@ -61,7 +66,11 @@ class MainActivity : AppCompatActivity() {
         binding.manageWifi.setOnCheckedChangeListener { _, _ -> updateFieldAvailability() }
 
         binding.pickWifi.setOnClickListener { wifiPicker.choose() }
-        binding.openRemote.setOnClickListener { startActivity(Intent(this, RemoteActivity::class.java)) }
+        binding.openRemote.setOnClickListener {
+            // Both screens share the Wi-Fi settings, so carry over anything just typed here.
+            Settings.save(this, Settings.load(this).withWifiOf(readSettings()))
+            remoteScreen.launch(Intent(this, RemoteActivity::class.java))
+        }
         binding.licenses.setOnClickListener { showLicenses() }
 
         binding.toggle.setOnClickListener {
@@ -117,11 +126,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun startBridge() = BridgeService.start(this)
 
-    private fun showSettings(s: Settings) = with(binding) {
+    private fun showWifiSettings(s: Settings) = with(binding) {
         manageWifi.isChecked = s.manageWifi
         ssid.setText(s.ssid)
         wifiKey.setText(s.wifiKey)
         wpa3.isChecked = s.wpa3
+    }
+
+    private fun showSettings(s: Settings) = with(binding) {
+        showWifiSettings(s)
         ftpUser.setText(s.ftpUser)
         ftpPassword.setText(s.ftpPassword)
         ftpPort.setText(s.ftpPort.toString())
@@ -130,7 +143,7 @@ class MainActivity : AppCompatActivity() {
     private fun readSettings(): Settings {
         val saved = Settings.load(this)
         val ssid = binding.ssid.text.toString().trim()
-        return Settings(
+        return saved.copy(
             manageWifi = binding.manageWifi.isChecked,
             ssid = ssid,
             wifiKey = binding.wifiKey.text.toString(),
