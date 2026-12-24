@@ -35,6 +35,7 @@ private fun uuid(short: String) = UUID.fromString("0000$short-3dd4-4255-8d62-6dc
 private val SERVICE = uuid("de00")
 private val PAIR = uuid("2000")
 private val NAME = uuid("2002")
+private val WIFI_DETAILS = uuid("2004")
 private val CONNECTION = uuid("2005")
 private val LOCATION = uuid("2007")
 private val STATUS = uuid("2008")
@@ -211,6 +212,18 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         done.trySend(Done(target.uuid, status))
     }
 
+    override fun onCharacteristicRead(
+        gatt: BluetoothGatt, source: BluetoothGattCharacteristic, value: ByteArray, status: Int,
+    ) {
+        done.trySend(Done(READ, status))
+    }
+
+    @Deprecated("Only called before Android 13")
+    @Suppress("DEPRECATION")
+    override fun onCharacteristicRead(gatt: BluetoothGatt, source: BluetoothGattCharacteristic, status: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) done.trySend(Done(READ, status))
+    }
+
     override fun onCharacteristicChanged(gatt: BluetoothGatt, source: BluetoothGattCharacteristic, value: ByteArray) {
         when (source.uuid) {
             PAIR -> pairing.trySend(value)
@@ -302,8 +315,18 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         if (result != BluetoothGatt.GATT_SUCCESS) throw LocationRejected(result)
     }
 
-    /** Asks the camera to turn on the Wi-Fi that remote control uses. */
-    suspend fun turnOnWifi() = log("Camera Wi-Fi requested (${write(CONNECTION, byteArrayOf(1), timeoutMs = 3_000)})")
+    /**
+     * Asks the camera to turn on the Wi-Fi that remote control uses. Apps known to work read the Wi-Fi
+     * details first, and hanging up right after the request seems to cancel it.
+     */
+    suspend fun turnOnWifi() {
+        val details = gatt.getService(SERVICE)?.getCharacteristic(WIFI_DETAILS)
+        val read = if (details != null && gatt.readCharacteristic(details)) finished(READ, 5_000) else null
+        log("Wi-Fi details read ($read)")
+        log("Camera Wi-Fi requested (${write(CONNECTION, byteArrayOf(1), timeoutMs = 3_000)})")
+        val ended = withTimeoutOrNull(WIFI_START_MS) { runCatching { while (true) done.receive() }.exceptionOrNull() }
+        log(if (ended == null) "Hanging up" else "The camera hung up to start its Wi-Fi")
+    }
 
     fun close() {
         gatt.disconnect()
@@ -313,6 +336,8 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
     companion object {
         private const val CONNECT = "connect"
         private const val MTU = "mtu"
+        private const val READ = "read"
+        private const val WIFI_START_MS = 10_000L
         private const val SERVICES = "services"
 
         suspend fun open(context: Context, device: BluetoothDevice, log: (String) -> Unit): CameraConnection {

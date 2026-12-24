@@ -112,9 +112,12 @@ class LocationShareService : Service() {
                 }
             }
         }
+        wifiWanted = false
+        val previous = sharing
         sharing = scope.launch {
             var problem: String? = null
             try {
+                previous?.join() // it may still be waiting for the camera's Wi-Fi
                 if (BridgeState.state.value.running) BridgeService.stop(this@LocationShareService)
                 BridgeState.state.first { !it.running }
                 share()
@@ -225,6 +228,7 @@ class LocationShareService : Service() {
     private suspend fun leave(connection: CameraConnection) {
         if (wifiWanted) {
             wifiWanted = false
+            update { it.copy(phase = SharePhase.OFF) }
             withContext(NonCancellable) {
                 runCatching { connection.turnOnWifi() }.onFailure { log("Camera Wi-Fi not turned on: ${it.message}") }
             }
