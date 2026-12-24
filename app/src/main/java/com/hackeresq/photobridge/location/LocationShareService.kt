@@ -203,16 +203,8 @@ class LocationShareService : Service() {
         return open(camera, identity)
     }
 
-    private suspend fun open(camera: FoundCamera, identity: PhoneIdentity): CameraConnection {
-        val connection = CameraConnection.open(this, camera.device, ::log)
-        try {
-            connection.introduce(identity, "PhotoBridge")
-            return connection
-        } catch (e: Exception) {
-            connection.close()
-            throw e
-        }
-    }
+    private suspend fun open(camera: FoundCamera, identity: PhoneIdentity): CameraConnection =
+        CameraConnection.openAs(this, camera.device, identity, ::log)
 
     private suspend fun sendUntilDisconnected(connection: CameraConnection, onSent: () -> Unit) {
         val fixes = Channel<Fix>(Channel.CONFLATED)
@@ -283,7 +275,7 @@ class LocationShareService : Service() {
         internal fun update(change: (ShareState) -> ShareState) = _state.update(change)
 
         // Leaves out the location itself, as this log is meant to be shared when something fails.
-        private fun log(message: String) = update {
+        internal fun log(message: String) = update {
             it.copy(log = (it.log + "${LocalTime.now().format(clock)}  $message").takeLast(MAX_LOG_LINES))
         }
 

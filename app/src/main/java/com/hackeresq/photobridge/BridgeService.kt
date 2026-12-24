@@ -21,12 +21,15 @@ import com.hackeresq.photobridge.ftp.FtpReceiver
 import com.hackeresq.photobridge.location.ExifLocation
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.location.LocationTracker
+import com.hackeresq.photobridge.location.SharePhase
+import com.hackeresq.photobridge.location.WifiStarter
 import com.hackeresq.photobridge.remote.CameraControl
 import com.hackeresq.photobridge.remote.CameraSession
 import com.hackeresq.photobridge.remote.CatchUp
 import com.hackeresq.photobridge.remote.GPhotoException
 import com.hackeresq.photobridge.remote.NewPhotos
 import com.hackeresq.photobridge.remote.RemotePhase
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +42,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ExecutorService
@@ -125,7 +129,9 @@ class BridgeService : Service() {
 
     private fun startUp(direct: Boolean) {
         val settings = Settings.load(this)
-        // The camera keeps one connection at a time.
+        // The camera keeps one connection at a time. If location was being shared, that connection is
+        // used to ask for the camera's Wi-Fi.
+        val askForWifi = direct && LocationShareService.state.value.phase != SharePhase.SHARING
         LocationShareService.stop(this, turnOnWifi = direct)
         locationAllowed = false
         tracker = if (settings.tagLocation) LocationTracker(this) else null
@@ -162,7 +168,7 @@ class BridgeService : Service() {
         val watching = scope.launch { observe() }
         observers = watching
         if (!direct) startFtp(settings)
-        scope.launch(watching) { joinCamera(settings, direct) }
+        scope.launch(watching) { joinCamera(settings, direct, askForWifi) }
     }
 
     private fun startFtp(settings: Settings) {
@@ -188,20 +194,47 @@ class BridgeService : Service() {
         }
     }
 
-    private suspend fun joinCamera(settings: Settings, direct: Boolean) {
+    private suspend fun joinCamera(settings: Settings, direct: Boolean, askForWifi: Boolean): Unit = coroutineScope {
         // An earlier connection may still be letting go of the camera's Wi-Fi.
         CameraControl.state.first { it.phase != RemotePhase.DISCONNECTING }
         if (settings.manageWifi) {
             if (direct) CameraControl.begin(RemotePhase.JOINING_WIFI)
-            link = CameraLink(
-                context = this,
+            val newLink = CameraLink(
+                context = this@BridgeService,
                 networks = { if (direct) it.directNetworks() else listOf(it.ftpNetwork()) },
                 listener = linkListener,
                 restAfterMs = REST_AFTER_MS,
-            ).also { it.start() }
+            )
+            link = newLink
+            if (askForWifi && WifiStarter(this@BridgeService).possible) {
+                val answered = CompletableDeferred<Unit>()
+                launch {
+                    turnOnCameraWifi(newLink) { answered.complete(Unit) }
+                    answered.complete(Unit)
+                }
+                // Android asks the user about networks it does not know yet, so first find out which it will be.
+                if (settings.directNetworks().any { it.bssid == null }) {
+                    withTimeoutOrNull(ASK_FIRST_MS) { answered.await() }
+                }
+            }
+            newLink.start()
         } else if (direct) {
             connectCamera(settings.cameraAddress, network = null)
         }
+    }
+
+    private suspend fun turnOnCameraWifi(link: CameraLink, onAnswer: () -> Unit) {
+        val joined = { BridgeState.state.value.wifi == WifiStatus.CONNECTED }
+        CameraControl.setPhase(RemotePhase.JOINING_WIFI) { getString(R.string.wifi_asking) }
+        val asked = WifiStarter(this).ask(stillNeeded = { !joined() }) {
+            if (!joined()) link.expect(it.ssid)
+            onAnswer()
+        }
+        if (asked) BridgeState.log("Asked the camera to turn on its Wi-Fi")
+        if (joined() || CameraControl.state.value.phase != RemotePhase.JOINING_WIFI) return
+        val problem = if (asked) null else getString(R.string.wifi_not_asked)
+        problem?.let(BridgeState::log)
+        CameraControl.setPhase(RemotePhase.JOINING_WIFI) { problem }
     }
 
     private suspend fun observe(): Unit = coroutineScope {
@@ -491,6 +524,7 @@ class BridgeService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.hackeresq.photobridge.STOP"
         private const val EXTRA_DIRECT = "direct"
+        private const val ASK_FIRST_MS = 12_000L
         private const val FIRST_RECONNECT_MS = 2_000L
         private const val MAX_RECONNECT_MS = 30_000L
         private const val REST_AFTER_MS = 15 * 60_000L

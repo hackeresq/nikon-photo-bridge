@@ -431,7 +431,21 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         private const val WIFI_START_MS = 10_000L
         private const val SERVICES = "services"
 
-        suspend fun open(context: Context, device: BluetoothDevice, log: (String) -> Unit): CameraConnection {
+        /** Connects and introduces this phone. */
+        suspend fun openAs(
+            context: Context, device: BluetoothDevice, identity: PhoneIdentity, log: (String) -> Unit,
+        ): CameraConnection {
+            val connection = open(context, device, log)
+            try {
+                connection.introduce(identity, "PhotoBridge")
+                return connection
+            } catch (e: Exception) {
+                connection.close()
+                throw e
+            }
+        }
+
+        private suspend fun open(context: Context, device: BluetoothDevice, log: (String) -> Unit): CameraConnection {
             val connection = CameraConnection(log)
             connection.gatt = device.connectGatt(context, false, connection, BluetoothDevice.TRANSPORT_LE)
                 ?: throw IOException("Bluetooth is off")

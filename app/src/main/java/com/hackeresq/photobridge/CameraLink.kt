@@ -62,6 +62,7 @@ class CameraLink(
     private var current: String? = null
     @get:VisibleForTesting val currentNetwork: String? get() = current
     private var tried = 0
+    private var expectedUntil = 0L
     private var waiting: ConnectivityManager.NetworkCallback? = null
     private var searchUntil = Long.MAX_VALUE
     private var resting = false
@@ -98,6 +99,18 @@ class CameraLink(
     fun wakeUp() {
         handler.post {
             if (stopped || !resting) return@post
+            handler.removeCallbacksAndMessages(null)
+            searchFully()
+            request()
+        }
+    }
+
+    /** The camera is about to start the network [ssid], so look for only that one for a while. */
+    fun expect(ssid: String) {
+        handler.post {
+            current = ssid
+            expectedUntil = SystemClock.elapsedRealtime() + EXPECT_MS
+            if (stopped) return@post
             handler.removeCallbacksAndMessages(null)
             searchFully()
             request()
@@ -251,7 +264,7 @@ class CameraLink(
         handler.post {
             if (stopped || callback !== from) return@post
             val options = options()
-            if (!found) {
+            if (!found && SystemClock.elapsedRealtime() >= expectedUntil) {
                 tried++
                 // With none of them found, the camera may be using another access point.
                 if (tried >= options.size) options.mapTo(moved) { it.ssid }
@@ -275,6 +288,7 @@ class CameraLink(
     private companion object {
         const val FIRST_RETRY_MS = 500L
         const val MAX_RETRY_MS = 5_000L
+        const val EXPECT_MS = 45_000L
         const val KNOWN_NETWORK_MS = 15_000L
         const val NEW_NETWORK_MS = 45_000L
         const val SCREEN_ON_SEARCH_MS = 30_000L

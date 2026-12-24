@@ -45,12 +45,14 @@
         <item>Take a photo. It appears here as it arrives.</item>
     </string-array>
     <string-array name="remote_steps">
-        <item>If you came from Location mode, the camera\'s Wi-Fi may already be on, so skip to step 4. The app then gets the name and key from the camera. If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
+        <item>If you have paired the camera in Location mode, the app turns on its Wi-Fi over Bluetooth, so skip to step 4. Otherwise turn it on yourself. If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
         <item>Still in the Network menu, open Connect to smart device, then Wi-Fi connection, and turn it on.</item>
         <item>The camera shows a Wi-Fi name and key. Check that they match the ones in this app\'s settings, then continue.</item>
         <item>Keep the camera awake while the phone joins its Wi-Fi. If Android asks to join, allow it.</item>
         <item>Wait while the app connects. If the camera asks to confirm, accept it on the camera.</item>
     </string-array>
+    <string name="wifi_asking">Asking the camera over Bluetooth to turn on its Wi-Fi</string>
+    <string name="wifi_not_asked">Could not reach the camera over Bluetooth. If its Wi-Fi is off, turn it on in the camera\'s menu.</string>
     <string name="mode_transfer">Transfer</string>
     <string name="mode_remote">Remote</string>
     <string name="back">Back</string>
@@ -157,7 +159,7 @@
     <!-- The order must match Guide.firstPhotoStep. -->
     <string-array name="first_photo_direct_steps">
         <item>Tap Start bridge. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
-        <item>Keep the camera on, with Wi-Fi connection turned on under Connect to smart device, while the phone joins its Wi-Fi.</item>
+        <item>Keep the camera on, while the phone joins its Wi-Fi. If its Wi-Fi does not come on by itself, turn on Wi-Fi connection under Connect to smart device.</item>
         <item>Wait while the app connects. If the camera asks to confirm, accept it on the camera.</item>
         <item>Take a photo with the camera. It appears here as it arrives.</item>
     </string-array>

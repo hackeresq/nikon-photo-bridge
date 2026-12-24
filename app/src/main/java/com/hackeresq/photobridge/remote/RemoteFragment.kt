@@ -160,7 +160,7 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
 
         status.text = when (state.phase) {
             RemotePhase.OFF -> state.message ?: "Not connected"
-            RemotePhase.JOINING_WIFI -> "Looking for the camera's Wi-Fi"
+            RemotePhase.JOINING_WIFI -> state.message ?: "Looking for the camera's Wi-Fi"
             RemotePhase.CONNECTING -> state.message?.let { "${it.removeSuffix(".")}. Trying again." } ?: "Connecting. Check the camera's screen in case it asks you to confirm."
             RemotePhase.LIVE -> state.countdown?.let { "Taking the photo in $it" } ?: state.message
                 ?: if (state.liveView) {

@@ -121,6 +121,25 @@ class CameraLinkTest {
     }
 
     @Test
+    fun waitsForTheNetworkTheCameraIsStarting() {
+        Settings.save(context, Settings(ssid = "Z5_2_1234", wifiKey = "12345678", bssid = "aa:bb:cc:dd:ee:ff"))
+        link.start()
+        idle()
+        assertEquals("Z5_2_1234", link.currentNetwork)
+        Settings.rememberBluetoothNetwork(context, CameraNetwork("Z5_2_1234_SnapBridge", "87654321"))
+        link.expect("Z5_2_1234_SnapBridge")
+        idle()
+        repeat(3) {
+            notFound()
+            assertEquals("Z5_2_1234_SnapBridge", link.currentNetwork)
+            idle(Duration.ofSeconds(5))
+        }
+        idle(Duration.ofSeconds(31))
+        notFound()
+        assertEquals("falls back in the end", "Z5_2_1234", link.currentNetwork)
+    }
+
+    @Test
     fun startsWithTheNetworkUsedLast() {
         Settings.save(context, Settings(ssid = "Z5_2_1234", wifiKey = "12345678"))
         Settings.rememberBluetoothNetwork(context, CameraNetwork("Z5_2_1234_SnapBridge", "87654321"))
