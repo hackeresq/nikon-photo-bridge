@@ -22,12 +22,17 @@ import com.hackeresq.photobridge.location.PairingStore
 import com.hackeresq.photobridge.location.SharePhase
 import com.hackeresq.photobridge.location.ShareState
 import com.hackeresq.photobridge.remote.CameraControl
+import com.hackeresq.photobridge.remote.ExposureSetting
+import com.hackeresq.photobridge.remote.ExposureValue
+import com.hackeresq.photobridge.remote.RemotePhase
+import com.hackeresq.photobridge.remote.RemoteState
 import com.hackeresq.photobridge.remote.RemoteViewModel
+import com.hackeresq.photobridge.remote.ValuePicker
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.textfield.TextInputLayout
 import org.junit.After
-import com.hackeresq.photobridge.remote.ExposureSetting
-import com.hackeresq.photobridge.remote.ExposureValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -60,10 +65,19 @@ class ScreensTest {
         idle()
     }
 
-    private fun choose(mode: Int) {
-        on<MaterialButtonToggleGroup>(R.id.modes).check(mode)
+    private fun openRemote() = tap(on(R.id.remote))
+
+    private fun goBack() {
+        main.get().onBackPressedDispatcher.onBackPressed()
         idle()
     }
+
+    private fun connected(liveView: Boolean = true) {
+        CameraControl.update { RemoteState(RemotePhase.LIVE, liveView = liveView) }
+        idle()
+    }
+
+    private fun text(id: Int) = on<TextView>(id).text.toString()
 
     private fun tap(button: Button) {
         button.performClick()
@@ -74,46 +88,187 @@ class ScreensTest {
     fun reset() {
         ShadowDialog.reset()
         CameraControl.screenOpen = false
+        CameraControl.update { RemoteState() }
         LocationShareService.update { ShareState() }
     }
 
     @Test
-    fun switchesBetweenModes() {
+    fun opensRemoteFromHomeAndGoesBack() {
         open()
-        assertNotNull(find(R.id.startStop))
-        choose(R.id.modeRemote)
+        assertEquals("Photo Bridge", on<MaterialToolbar>(R.id.toolbar).title)
+        openRemote()
         assertNotNull(find(R.id.liveView))
-        assertNull(find(R.id.startStop))
-        choose(R.id.modeTransfer)
-        assertNotNull(find(R.id.startStop))
-        assertNull(find(R.id.liveView))
-    }
-
-    @Test
-    fun leavesPairingOutOfLocationMode() {
-        open()
-        choose(R.id.modeLocation)
-        assertEquals(context.getString(R.string.share_start), on<Button>(R.id.share).text)
-        assertFalse("only in settings", on<TextView>(R.id.guide).text.contains("Start pairing"))
-        choose(R.id.modeTransfer)
-        assertNull(find(R.id.share)?.takeIf { it is Button && it.text == context.getString(R.string.share_start) })
-    }
-
-    @Test
-    fun keepsTheModeAfterRotation() {
-        open()
-        choose(R.id.modeRemote)
+        assertNull(find(R.id.receive))
+        assertEquals(View.GONE, on<View>(R.id.settings).visibility)
         main.recreate()
         idle()
-        assertNotNull(find(R.id.liveView))
-        assertEquals(R.id.modeRemote, on<MaterialButtonToggleGroup>(R.id.modes).checkedButtonId)
+        assertNotNull("also after rotation", find(R.id.liveView))
+        assertEquals("Remote", on<MaterialToolbar>(R.id.toolbar).title)
+        goBack()
+        assertNotNull(find(R.id.receive))
+        assertNull(find(R.id.liveView))
+        assertEquals(View.VISIBLE, on<View>(R.id.settings).visibility)
+        assertNull("nothing was stopped", shadowOf(context as android.app.Application).nextStartedService)
+    }
+
+    @Test
+    fun movesTheReceiveSwitchOnlyOnceItIsOn() {
+        open()
+        tap(on(R.id.receive))
+        assertNotNull(dialog())
+        assertFalse(on<CompoundButton>(R.id.receive).isChecked)
+        BridgeState.update { UiState(running = true, direct = true) }
+        idle()
+        assertTrue(on<CompoundButton>(R.id.receive).isChecked)
+        BridgeState.update { UiState() }
+    }
+
+    @Test
+    fun saysWhatReceivingIsDoing() {
+        val on = UiState(running = true, direct = true)
+        assertEquals("Off", HomeText.receiving(UiState(received = 3)))
+        assertEquals("Looking for the camera's Wi-Fi", HomeText.receiving(on.copy(wifi = WifiStatus.SEARCHING)))
+        assertEquals(
+            "Camera away, checking now and then. 3 this session",
+            HomeText.receiving(on.copy(wifi = WifiStatus.RESTING, received = 3)),
+        )
+        val joined = on.copy(wifi = WifiStatus.CONNECTED)
+        assertEquals("No answer. Trying again. 3 this session", HomeText.receiving(joined.copy(cameraProblem = "No answer.", received = 3)))
+        assertEquals("Ready. Shoot as usual.", HomeText.receiving(joined.copy(cameraConnected = true)))
+        assertEquals("3 this session", HomeText.receiving(joined.copy(cameraConnected = true, received = 3)))
+    }
+
+    @Test
+    fun saysWhatLocationSharingIsDoing() {
+        fun line(
+            on: Boolean = true, paired: Boolean = true, ftp: Boolean = false,
+            bridge: UiState = UiState(), share: ShareState = ShareState(), sentAt: String? = null,
+        ) = HomeText.location(on, paired, ftp, bridge, share, sentAt)
+        val running = UiState(running = true)
+        assertEquals("Pair your camera to use this", line(on = false, paired = false))
+        assertEquals("Off", line(on = false))
+        assertEquals("Paused on Wi-Fi", line(bridge = running))
+        assertEquals("Last sent 11:20, paused on Wi-Fi", line(bridge = running, sentAt = "11:20"))
+        assertEquals("Not while receiving over FTP", line(on = false, ftp = true, bridge = running))
+        assertEquals("Looking for the camera", line(share = ShareState(phase = SharePhase.LOOKING)))
+        assertEquals("Last sent 11:20", line(share = ShareState(phase = SharePhase.SHARING), sentAt = "11:20"))
+        assertEquals("Turned off.", line(share = ShareState(problem = "Turned off.")))
+        assertTrue(line().startsWith("Not sent yet."))
+    }
+
+    @Test
+    fun switchesLocationSharingFromHome() {
+        open()
+        shadowOf(context as android.app.Application).run { while (nextStartedService != null) Unit }
+        BridgeState.update { UiState(running = true, direct = true) }
+        idle()
+        try {
+            assertTrue("on by default", on<CompoundButton>(R.id.location).isChecked)
+            on<CompoundButton>(R.id.location).performClick()
+            idle()
+            assertFalse(Settings.load(context).shareLocation)
+            assertEquals("Off", text(R.id.locationStatus))
+            on<CompoundButton>(R.id.location).performClick()
+            idle()
+            assertTrue(Settings.load(context).shareLocation)
+            assertEquals("Paused on Wi-Fi", text(R.id.locationStatus))
+        } finally {
+            BridgeState.update { UiState() }
+        }
+    }
+
+    @Test
+    fun suggestsPairingFirst() {
+        open(paired = false)
+        assertFalse(on<CompoundButton>(R.id.location).isChecked)
+        on<View>(R.id.location).performClick()
+        idle()
+        assertFalse("not before it is paired", on<CompoundButton>(R.id.location).isChecked)
+        assertEquals("not optional", View.GONE, dialog()!!.getButton(AlertDialog.BUTTON_NEUTRAL).visibility)
+        tap(dialog()!!.getButton(AlertDialog.BUTTON_NEGATIVE))
+
+        tap(on(R.id.receive))
+        tap(dialog()!!.getButton(AlertDialog.BUTTON_POSITIVE))
+        val opened = shadowOf(main.get()).nextStartedActivity
+        assertEquals(SettingsActivity::class.java.name, opened.component!!.className)
+
+        openRemote()
+        tap(on(R.id.connect))
+        tap(dialog()!!.getButton(AlertDialog.BUTTON_NEUTRAL))
+        assertTrue(Settings.load(context).skipPairing)
+        assertNotNull("goes on to the instructions", dialog()!!.findViewById<View>(R.id.dontShowAgain))
+    }
+
+    @Test
+    fun showsTheControlsOnlyWhileConnected() {
+        open()
+        openRemote()
+        fun shown(id: Int) = on<View>(id).visibility == View.VISIBLE
+        assertTrue(shown(R.id.connect) && shown(R.id.guideCard))
+        assertFalse(shown(R.id.controls) || shown(R.id.picture))
+        connected()
+        assertTrue(shown(R.id.controls) && shown(R.id.picture))
+        assertFalse(shown(R.id.connect) || shown(R.id.guideCard))
+        connected(liveView = false)
+        assertTrue(shown(R.id.controls) && shown(R.id.guideCard))
+        assertFalse(shown(R.id.picture))
+        assertEquals("Live view is off", text(R.id.guideTitle))
+    }
+
+    @Test
+    fun changesTheExposureDuringLiveView() {
+        open()
+        openRemote()
+        connected()
+        assertEquals(View.GONE, on<View>(R.id.exposure).visibility)
+        CameraControl.exposure.value = mapOf(
+            ExposureSetting.ISO to ExposureValue("iso", "200", listOf("100", "200", "400")),
+            ExposureSetting.APERTURE to ExposureValue("f-number", "f/4", emptyList()),
+            ExposureSetting.COMPENSATION to ExposureValue("exposurecompensation", "0", listOf("-1", "0", "1")),
+        )
+        idle()
+        val group = on<MaterialButtonToggleGroup>(R.id.exposure)
+        assertEquals("ISO\n200", text(R.id.iso))
+        assertFalse("the camera decides", on<View>(R.id.aperture).isEnabled)
+        assertEquals("the first that can be changed", R.id.iso, group.checkedButtonId)
+        val values = on<ValuePicker>(R.id.exposureValues)
+        assertEquals(3, values.adapter!!.itemCount)
+        values.onChoose(2)
+        idle()
+        assertEquals(ExposureSetting.ISO to "400", CameraControl.pendingExposure.get())
+        assertEquals("ISO\n400", text(R.id.iso))
+        on<View>(R.id.compensation).performClick()
+        values.onChoose(0)
+        idle()
+        assertEquals(ExposureSetting.COMPENSATION to "-1", CameraControl.pendingExposure.get())
+        CameraControl.exposure.value = mapOf(ExposureSetting.ISO to ExposureValue("iso", "200", emptyList()))
+        idle()
+        assertEquals("nothing left to choose", View.GONE, values.visibility)
+        CameraControl.clearPicture()
+        idle()
+        assertEquals(View.GONE, group.visibility)
+    }
+
+    @Test
+    fun keepsTheTimerChoiceAfterRotation() {
+        open()
+        openRemote()
+        connected()
+        repeat(2) { tap(on(R.id.timer)) }
+        assertEquals("5 s", text(R.id.timer))
+        main.recreate()
+        idle()
+        assertEquals("5 s", text(R.id.timer))
+        repeat(2) { tap(on(R.id.timer)) }
+        assertEquals("Timer", text(R.id.timer))
+        assertFalse(on<MaterialButton>(R.id.timer).isChecked)
     }
 
     @Test
     fun showsInstructionsBeforeConnecting() {
         Settings.save(context, Settings(useFtp = true))
         open()
-        tap(on(R.id.startStop))
+        tap(on(R.id.receive))
         val steps = dialog()!!.findViewById<TextView>(R.id.steps)!!.text
         assertTrue(steps.startsWith("1. Wake the camera"))
         tap(dialog()!!.getButton(AlertDialog.BUTTON_NEGATIVE))
@@ -121,7 +276,7 @@ class ScreensTest {
         assertFalse(Settings.load(context).skipInstructions)
 
         Settings.save(context, Settings())
-        tap(on(R.id.startStop))
+        tap(on(R.id.receive))
         assertTrue(dialog()!!.findViewById<TextView>(R.id.steps)!!.text.contains("Connect to smart device"))
     }
 
@@ -158,16 +313,16 @@ class ScreensTest {
     fun showsLiveViewOnlyWhileRemoteIsOpen() {
         open()
         assertFalse(CameraControl.wantsLiveView)
-        choose(R.id.modeRemote)
+        openRemote()
         assertTrue(CameraControl.wantsLiveView)
-        choose(R.id.modeTransfer)
+        goBack()
         assertFalse(CameraControl.wantsLiveView)
     }
 
     @Test
     fun remembersNotToShowInstructionsAgain() {
         open()
-        choose(R.id.modeRemote)
+        openRemote()
         tap(on(R.id.connect))
         dialog()!!.findViewById<CheckBox>(R.id.dontShowAgain)!!.isChecked = true
         tap(dialog()!!.getButton(AlertDialog.BUTTON_POSITIVE))
@@ -253,38 +408,6 @@ class ScreensTest {
     }
 
     @Test
-    fun showsTheLogTitleOnlyWithALog() {
-        open()
-        try {
-            BridgeState.update { UiState() }
-            idle()
-            assertEquals(View.GONE, on<View>(R.id.logTitle).visibility)
-            BridgeState.log("Bridge started")
-            idle()
-            assertEquals(View.VISIBLE, on<View>(R.id.logTitle).visibility)
-        } finally {
-            BridgeState.update { UiState() }
-        }
-    }
-
-    @Test
-    fun suggestsPairingBeforeConnecting() {
-        open(paired = false)
-        choose(R.id.modeLocation)
-        tap(on(R.id.share))
-        assertNotNull(dialog())
-        assertEquals("not optional", View.GONE, dialog()!!.getButton(AlertDialog.BUTTON_NEUTRAL).visibility)
-        tap(dialog()!!.getButton(AlertDialog.BUTTON_POSITIVE))
-        assertEquals(SettingsActivity::class.java.name, shadowOf(main.get()).nextStartedActivity.component!!.className)
-
-        choose(R.id.modeRemote)
-        tap(on(R.id.connect))
-        tap(dialog()!!.getButton(AlertDialog.BUTTON_NEUTRAL))
-        assertTrue(Settings.load(context).skipPairing)
-        assertNotNull("goes on to the instructions", dialog()!!.findViewById<View>(R.id.dontShowAgain))
-    }
-
-    @Test
     fun closesSettingsOnceGuidedPairingIsDone() {
         val page = Robolectric.buildActivity(SettingsActivity::class.java, SettingsActivity.pairing(context)).setup()
         idle()
@@ -298,36 +421,6 @@ class ScreensTest {
     }
 
     @Test
-    fun showsTheBridgeStatusInRemote() {
-        open()
-        choose(R.id.modeRemote)
-        fun text(id: Int) = on<TextView>(id).text.toString()
-        assertEquals("Wi-Fi: bridge is off", text(R.id.statusWifi))
-        assertEquals(View.GONE, on<View>(R.id.statusLocation).visibility)
-        BridgeState.update {
-            UiState(
-                running = true, direct = true, wifi = WifiStatus.CONNECTED, cameraConnected = true, received = 2,
-            )
-        }
-        LocationShareService.update { ShareState(phase = SharePhase.SHARING, lastSent = 1_766_600_000_000, automatic = true) }
-        idle()
-        assertEquals("Wi-Fi: joined the camera's network", text(R.id.statusWifi))
-        assertEquals("Camera: connected", text(R.id.statusCamera))
-        assertEquals("Received this session: 2", text(R.id.statusCount))
-        assertTrue(text(R.id.statusLocation).startsWith("Location: sharing"))
-        BridgeState.update { UiState() }
-    }
-
-    @Test
-    fun sharesLocationUnlessTurnedOff() {
-        assertTrue(Settings.load(context).shareLocation)
-        val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()
-        page.get().findViewById<CompoundButton>(R.id.shareLocation).isChecked = false
-        page.pause()
-        assertFalse(Settings.load(context).shareLocation)
-    }
-
-    @Test
     fun startsSharingByItselfOnlyWhenTheCameraIsFree() {
         fun starts(settings: Settings = Settings(), bridge: UiState = UiState()) =
             LocationShareService.shouldStartAutomatically(settings, bridge)
@@ -335,15 +428,6 @@ class ScreensTest {
         assertFalse(starts(Settings(shareLocation = false)))
         assertFalse(starts(Settings(useFtp = true)))
         assertFalse(starts(bridge = UiState(running = true)))
-    }
-
-    @Test
-    fun automaticSharingGoesOnInOtherModes() {
-        LocationShareService.update { ShareState(phase = SharePhase.SHARING, automatic = true) }
-        open()
-        assertNotNull("opens in Transfer as usual", find(R.id.startStop))
-        choose(R.id.modeRemote)
-        assertNull("not stopped", shadowOf(context as android.app.Application).nextStartedService)
     }
 
     @Test
@@ -375,32 +459,6 @@ class ScreensTest {
     }
 
     @Test
-    fun changesTheExposureDuringLiveView() {
-        open()
-        choose(R.id.modeRemote)
-        assertEquals(View.GONE, on<View>(R.id.exposure).visibility)
-        val iso = ExposureValue("iso", "200", listOf("100", "200", "400"))
-        CameraControl.exposure.value = mapOf(
-            ExposureSetting.ISO to iso,
-            ExposureSetting.APERTURE to ExposureValue("f-number", "f/4", emptyList()),
-        )
-        idle()
-        assertEquals("ISO\n200", on<TextView>(R.id.iso).text.toString())
-        assertFalse("the camera decides", on<View>(R.id.aperture).isEnabled)
-        assertEquals(View.GONE, on<View>(R.id.exposureAdjust).visibility)
-        on<View>(R.id.iso).performClick()
-        assertEquals(View.VISIBLE, on<View>(R.id.exposureAdjust).visibility)
-        on<View>(R.id.exposureHigher).performClick()
-        idle()
-        assertEquals(ExposureSetting.ISO to "400", CameraControl.pendingExposure.get())
-        assertEquals("ISO\n400", on<TextView>(R.id.iso).text.toString())
-        CameraControl.clearPicture()
-        idle()
-        assertEquals(View.GONE, on<View>(R.id.exposure).visibility)
-        assertEquals(View.GONE, on<View>(R.id.exposureAdjust).visibility)
-    }
-
-    @Test
     fun warnsOnceAboutALowCameraBattery() {
         val shown = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
         listOf(16, 15, 12).forEach { CameraBattery.report(context, it) }
@@ -418,20 +476,20 @@ class ScreensTest {
         val store = PairingStore(context)
         val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         idle()
-        fun text(id: Int) = page.get().findViewById<TextView>(id).text.toString()
+        fun shown(id: Int) = page.get().findViewById<TextView>(id).text.toString()
         fun steps() = page.get().findViewById<View>(R.id.pairSteps).visibility
-        assertEquals("Pair with camera", text(R.id.pair))
+        assertEquals("Pair with camera", shown(R.id.pair))
         assertEquals(View.VISIBLE, steps())
 
         LocationShareService.update { ShareState(phase = SharePhase.PAIRING, pairOnly = true) }
         idle()
-        assertEquals("Cancel", text(R.id.pair))
+        assertEquals("Cancel", shown(R.id.pair))
 
         store.pairedWith("Z5_2_1234567")
         LocationShareService.update { ShareState() }
         idle()
-        assertEquals("Paired with Z5_2_1234567", text(R.id.pairStatus))
-        assertEquals("Pair again", text(R.id.pair))
+        assertEquals("Paired with Z5_2_1234567", shown(R.id.pairStatus))
+        assertEquals("Pair again", shown(R.id.pair))
         assertEquals(View.GONE, steps())
     }
 
@@ -460,7 +518,7 @@ class ScreensTest {
             Settings.save(context, ready)
             BridgeState.update { it.copy(cameraConnected = true, received = 1) }
             idle()
-            assertEquals(View.GONE, on<View>(R.id.guide).visibility)
+            assertEquals("no more steps", "Photos show up here", text(R.id.guideTitle))
         } finally {
             BridgeState.update { UiState() }
         }
@@ -504,19 +562,9 @@ class ScreensTest {
     }
 
     @Test
-    fun keepsTheTimerChoiceAfterRotation() {
-        open()
-        choose(R.id.modeRemote)
-        on<MaterialButtonToggleGroup>(R.id.timer).check(R.id.timer5)
-        main.recreate()
-        idle()
-        assertEquals(R.id.timer5, on<MaterialButtonToggleGroup>(R.id.timer).checkedButtonId)
-    }
-
-    @Test
     fun leavesTheVolumeButtonsAloneWhenNotConnected() {
         open()
-        choose(R.id.modeRemote)
+        openRemote()
         val remote = ViewModelProvider(main.get())[RemoteViewModel::class.java]
         assertFalse(remote.usesShutterButtons)
         remote.takePhoto()

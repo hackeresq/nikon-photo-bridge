@@ -163,7 +163,7 @@ class BridgeService : Service() {
                 log = it.log,
             )
         }
-        BridgeState.log("Bridge started")
+        BridgeState.log("Receiving switched on")
 
         val watching = scope.launch { observe() }
         observers = watching
@@ -352,7 +352,7 @@ class BridgeService : Service() {
         }
         releaseWakeLock()
         wakeLock = null
-        BridgeState.log("Bridge stopped")
+        BridgeState.log("Receiving switched off")
         BridgeState.update {
             it.copy(
                 running = false,

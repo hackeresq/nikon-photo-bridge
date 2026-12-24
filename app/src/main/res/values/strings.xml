@@ -1,12 +1,8 @@
 <resources>
     <string name="app_name">Photo Bridge</string>
-    <string name="start">Start bridge</string>
-    <string name="stop">Stop bridge</string>
-    <string name="channel_name">Bridge status</string>
-    <string name="section_status">Status</string>
+    <string name="stop">Stop receiving</string>
+    <string name="channel_name">Receiving photos</string>
     <string name="section_camera">Enter these in the camera\'s FTP profile</string>
-    <string name="receiving">Receiving photo</string>
-    <string name="section_last">Last photo</string>
     <string name="section_settings">Settings</string>
     <string name="section_log">Activity log</string>
     <string name="pick_wifi">Choose from nearby networks</string>
@@ -26,16 +22,16 @@
     <string name="manage_wifi">Join the camera\'s Wi-Fi automatically</string>
     <string name="manage_wifi_help">Turn this off if the camera and phone share another network, such as home Wi-Fi.</string>
     <string name="last_photo">Last received photo</string>
-    <string name="remote_help">Live view disables the camera\'s own buttons, and stops when you leave this screen. The volume buttons also take a photo.</string>
+    <string name="remote_help">See what the camera sees and take photos from this phone, also with the volume buttons. Live view disables the camera\'s own buttons, and stops when you leave this screen.</string>
     <string name="hint_camera_address">Camera IP address</string>
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
     <string name="shutter">Take photo</string>
-    <string name="autofocus">Focus before each photo</string>
-    <string name="live_view_on">Live view (turn off to use the camera\'s buttons)</string>
+    <string name="autofocus">Autofocus</string>
+    <string name="live_view_on">Live view</string>
     <string name="live_view">Live view from the camera</string>
     <string name="copy_log">Copy connection log</string>
-    <string name="log_copied">Connection log copied</string>
+    <string name="log_copied">Log copied</string>
     <string name="licenses">Open source licenses</string>
     <string name="close">Close</string>
     <string-array name="transfer_steps">
@@ -53,13 +49,11 @@
     </string-array>
     <string name="wifi_asking">Asking the camera over Bluetooth to turn on its Wi-Fi</string>
     <string name="wifi_not_asked">Could not reach the camera over Bluetooth. If its Wi-Fi is off, turn it on in the camera\'s menu.</string>
-    <string name="mode_transfer">Transfer</string>
-    <string name="mode_remote">Remote</string>
     <string name="back">Back</string>
     <string name="section_wifi">Camera Wi-Fi</string>
     <string name="section_ftp">FTP details</string>
     <string name="section_storage">Where to save photos</string>
-    <string name="section_instructions">Instructions</string>
+    <string name="section_instructions">Help</string>
     <string name="storage_dcim">DCIM</string>
     <string name="storage_pictures">Pictures</string>
     <string name="hint_folder">Folder name</string>
@@ -80,7 +74,7 @@
     <!-- The order must match SetupActivity.Step. -->
     <!-- Shown after setup until the first photo arrives. The order must match Guide.firstPhotoStep. -->
     <string-array name="first_photo_steps">
-        <item>Tap Start bridge. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
+        <item>Switch on Receive photos below. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
         <item>Keep the camera on, with its Wi-Fi name and key showing, while the phone joins its Wi-Fi.</item>
         <item>In the camera\'s FTP profile, enter the details shown below. Then connect with that profile.</item>
         <item>On the camera, under Connect to FTP server, open Options and turn on Auto upload. For quick transfers, upload only the JPEG of RAW + JPEG photos. Then take a photo.</item>
@@ -97,52 +91,43 @@
         <item>1. On the camera, open the Network menu, then Connect to smart device, then Wi-Fi connection, and turn it on.\n\n2. The camera shows a Wi-Fi name and key. Leave them on the screen and tap Next.</item>
         <item>Choose the camera\'s network or type its name, then enter the key the camera shows.</item>
         <item></item>
-        <item>The app now has what it needs. Leave the camera\'s Wi-Fi connection on.\n\nTap Done, then Start bridge. The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the gear icon.</item>
+        <item>The app now has what it needs. Leave the camera\'s Wi-Fi connection on.\n\nTap Done, then switch on Receive photos. The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the gear icon.</item>
     </string-array>
     <string-array name="setup_bodies_ftp">
         <item>Photos you take can appear on this phone seconds later, sent over the camera\'s own Wi-Fi. You only need to set this up once.\n\nHave your camera next to you, switched on. The menu names here are from the Nikon Z5II and may differ slightly on other cameras.</item>
         <item>1. On the camera, open the Network menu, then Connect to FTP server, then Network settings.\n\n2. Create a new profile and choose a direct connection, so the camera makes its own Wi-Fi network.\n\n3. The camera shows a Wi-Fi name and key. Leave them on the screen and tap Next.</item>
         <item>Choose the camera\'s network or type its name, then enter the key the camera shows.</item>
         <item>The camera uses this login to send photos to this phone. Make up a password. You will enter these on the camera at the end, and the app shows them to you again then.</item>
-        <item>The app now has what it needs. What is left is to connect the camera and finish its FTP profile.\n\nTap Done, then Start bridge. The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the gear icon.</item>
+        <item>The app now has what it needs. What is left is to connect the camera and finish its FTP profile.\n\nTap Done, then switch on Receive photos. The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the gear icon.</item>
     </string-array>
     <string name="version">Photo Bridge %1$s</string>
     <string name="channel_problems">Problems</string>
     <string name="problem_title">Photo Bridge needs a look</string>
     <string name="problem_photos">Did not arrive completely: %1$s. The original is still on the memory card.</string>
-    <string name="problem_receiver">The receiver could not start, so photos will not arrive. Stop the bridge and start it again, or try another FTP port.</string>
+    <string name="problem_receiver">The receiver could not start, so photos will not arrive. Switch Receive photos off and on, or try another FTP port.</string>
     <string name="share">Share</string>
     <string name="no_photo_app">No app on this phone can open this photo</string>
     <string name="add_tile">Add Quick Settings tile</string>
     <string name="tile_already_added">The tile is already in Quick Settings</string>
-    <string name="self_timer">Self-timer</string>
+    <string name="self_timer">Timer</string>
     <string name="cancel_timer">Cancel timer</string>
-    <string name="timer_off">Off</string>
-    <string name="timer_2">2 s</string>
-    <string name="timer_5">5 s</string>
-    <string name="timer_10">10 s</string>
-    <string name="mode_location">Location</string>
     <string name="tag_location">Add location to received photos</string>
     <string name="tag_location_help">Uses this phone\'s location at the time each JPEG was taken, so the camera\'s clock must be right. RAW files and the originals on the memory card are not changed.</string>
     <string name="tag_location_denied">Photos can only get a location if you allow precise location access.</string>
     <string name="channel_location">Location sharing</string>
     <string name="section_bluetooth">Bluetooth</string>
-    <string name="pair_help">Lets the app turn on the camera\'s Wi-Fi when you connect, and send it your location. Pairing stops the bridge if it is on.</string>
+    <string name="pair_help">Lets the app turn on the camera\'s Wi-Fi when you connect, and send it your location. Pairing stops receiving photos if that is on.</string>
     <string name="pair_first_title">Pair your camera first</string>
     <string name="pair_first_wifi">Pairing over Bluetooth lets the app turn on the camera\'s Wi-Fi for you each time you connect. You only do this once.\n\nYou can skip this and turn on Wi-Fi in the camera\'s menu instead.</string>
     <string name="pair_first_location">The app sends your location over Bluetooth, so the camera has to be paired with this phone. You only do this once.</string>
     <string name="pair_first_action">Pair</string>
     <string name="pair_first_skip">Skip</string>
-    <string name="share_automatically">Share location with camera automatically when connected</string>
-    <string name="share_automatically_help">When you open the app, it connects to the camera over Bluetooth and sends this phone\'s location, then again every 5 minutes until that connection ends. Starting the bridge or remote control ends it, as the camera then uses Wi-Fi. The camera adds the location to the photos it takes, including RAW files. Not used with FTP.</string>
     <string name="set_clock">Set the camera\'s clock from this phone</string>
     <string name="set_clock_help">Sets the date, time and time zone each time the app connects to the camera over Bluetooth.</string>
     <string name="exposure_shutter">Shutter</string>
     <string name="exposure_aperture">Aperture</string>
     <string name="exposure_iso">ISO</string>
     <string name="exposure_compensation">Exp. comp.</string>
-    <string name="previous_value">Previous value</string>
-    <string name="next_value">Next value</string>
     <string name="channel_battery">Camera battery</string>
     <string name="battery_low">Camera battery low</string>
     <string name="battery_low_text">%1$d%% left. Time to charge or swap it.</string>
@@ -150,41 +135,47 @@
     <string name="pair_needs_access">Pairing needs Bluetooth and precise location access. You can allow both in Android\'s app settings.</string>
     <string name="paired">Paired with a camera</string>
     <string name="paired_with">Paired with %1$s</string>
-    <string name="share_start">Share location with camera</string>
     <string name="share_pair">Pair with camera</string>
     <string name="share_pair_again">Pair again</string>
     <string name="share_stop">Stop sharing</string>
-    <string name="share_off">Not sharing</string>
     <string name="share_not_paired">Not paired with a camera yet</string>
     <string name="share_looking">Looking for the camera</string>
     <string name="share_waiting">Looking for the camera to share location</string>
-    <string name="share_connecting">Connecting to the camera</string>
     <string name="share_pairing">Pairing. If a code appears on the phone and the camera, confirm it on both.</string>
     <string name="share_active">Sharing location with the camera</string>
-    <string name="share_last_sent">Last sent at %1$s</string>
     <string name="share_needs_access">Sharing needs Bluetooth and precise location access. You can allow both in Android\'s app settings.</string>
     <string name="share_location_off">Turn on Location in Android settings first.</string>
-    <string name="share_help">Your location goes into every photo the camera takes, including RAW files, until you switch to another mode. Photos do not transfer while this is on. The camera remembers the last location for a while after you switch.</string>
     <string-array name="pair_steps">
         <item>Close SnapBridge if you have it, so it does not connect first.</item>
         <item>On the camera, open the Network menu, then Connect to smart device, then Pairing (Bluetooth), and choose Start pairing. If it says this ends the current connection, accept.</item>
         <item>Tap Pair with camera above. If a code appears, confirm it on both the phone and the camera.</item>
     </string-array>
-    <string-array name="share_steps">
-        <item>If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
-        <item>Under Connect to smart device, check that the Bluetooth connection is on.</item>
-        <item>Tap Share location with camera above.</item>
-    </string-array>
     <string name="section_method">How photos get to this phone</string>
-    <string name="method_direct">Camera connection</string>
+    <string name="method_direct">Smart device</string>
     <string name="method_ftp">FTP</string>
     <string name="method_direct_help">Uses Connect to smart device on the camera, the same connection as remote control. RAW files are only copied when there is no JPEG, and videos stay on the card.</string>
     <string name="method_ftp_help">Uses Connect to FTP server on the camera, which needs a profile with the details below. Remote control needs a different connection, so switching to it means changing the camera\'s menu.</string>
     <!-- The order must match Guide.firstPhotoStep. -->
     <string-array name="first_photo_direct_steps">
-        <item>Tap Start bridge. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
+        <item>Switch on Receive photos below. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
         <item>Keep the camera on, while the phone joins its Wi-Fi. If its Wi-Fi does not come on by itself, turn on Wi-Fi connection under Connect to smart device.</item>
         <item>Wait while the app connects. If the camera asks to confirm, accept it on the camera.</item>
         <item>Take a photo with the camera. It appears here as it arrives.</item>
     </string-array>
+    <string name="receive_photos">Receive photos</string>
+    <string name="share_location">Share location</string>
+    <string name="remote_control">Remote control</string>
+    <string name="remote">Remote</string>
+    <string name="earlier_photo">Earlier photo</string>
+    <string name="no_photos_title">Photos show up here</string>
+    <string name="no_photos_text">Switch on Receive photos, then shoot as usual.</string>
+    <string name="no_photos_ready">The camera is connected. Shoot as usual.</string>
+    <string name="connecting_title">Getting connected</string>
+    <string name="not_connected">Not connected</string>
+    <string name="disconnecting">Disconnecting</string>
+    <string name="live_view_is_off">Live view is off</string>
+    <string name="live_view_off_help">Use the camera\'s own buttons, or take a photo from here. New photos are copied to this phone, also after you leave this screen.</string>
+    <string name="timer_seconds">%1$d s</string>
+    <string name="copy">Copy</string>
+    <string name="log_empty">Nothing yet</string>
 </resources>

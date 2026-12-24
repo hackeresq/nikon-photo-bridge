@@ -3,7 +3,6 @@ package com.hackeresq.photobridge
 import android.os.Bundle
 import android.view.View
 import androidx.activity.addCallback
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import com.hackeresq.photobridge.databinding.ActivitySetupBinding
 
@@ -19,7 +18,7 @@ class SetupActivity : AppCompatActivity() {
     private val steps by lazy { if (useFtp) Step.entries else Step.entries - Step.FTP }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        showEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivitySetupBinding.inflate(layoutInflater)
         setContentView(binding.root)

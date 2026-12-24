@@ -7,7 +7,7 @@ and controls the camera remotely. It replaces SnapBridge for both.
 
 - The camera hosts its own Wi-Fi network (**Network menu > Connect to smart device > Wi-Fi connection**).
   The app connects to the camera over it and copies each new photo in the background. Photos taken while
-  the phone was away are copied when it reconnects, as long as the bridge stayed on.
+  the phone was away are copied when it reconnects, as long as receiving stayed on.
 - For RAW + JPEG only the JPEG is copied. Videos stay on the card.
 - The app joins the camera's network as a local-only link, so the phone keeps its
   normal internet connection, and rejoins when the camera wakes from sleep. After 15
@@ -30,7 +30,7 @@ with the gear icon:
 1. Tap **Choose from nearby networks** to pick the camera's Wi-Fi, or type its name,
    then enter its key (the camera shows both when its Wi-Fi connection is on). Android does not let apps read saved networks or their keys, and
    listing nearby ones needs precise location access.
-2. Go back, tap **Start bridge** and approve the camera's network when Android asks.
+2. Go back, switch on **Receive photos** and approve the camera's network when Android asks.
 
 To use FTP instead, choose it in settings and enter a username, password and port. On the
 camera (**Network menu > Connect to FTP server**), the profile needs:
@@ -51,17 +51,18 @@ There are two ways to get a location into your photos:
 
 - **On the phone:** turn on **Add location to received photos** in settings. Received JPEGs
   get the phone's location from the moment they were taken. The originals on the card do not change.
-- **In the camera:** the **Location** mode sends the phone's location to the camera over Bluetooth until
-  you switch modes, so RAW files get it too. The camera keeps one connection at a time, so photos do not
-  transfer meanwhile. This works on a Z5II.
+- **In the camera:** **Share location** on the home screen sends the phone's location to the camera over
+  Bluetooth, so RAW files get it too. It is on by default once the camera is paired. The camera keeps one
+  connection at a time, so sharing pauses while photos are received. This works on a Z5II.
 
 ## Remote control
 
-**Remote**, on the switch at the top of the app, is built on
+**Remote control**, on the home screen, is built on
 [libgphoto2](https://github.com/gphoto/libgphoto2). It shares the camera connection with photo
 transfer, so switching between them needs nothing on the camera, unless you use FTP.
 
-Tap the live view picture to focus on that spot.
+Tap the live view picture to focus on that spot. Shutter speed, aperture, ISO and exposure compensation can be
+changed under it, as far as the camera allows in its current mode.
 
 Live view disables the camera's own buttons. It stops when you turn it off or leave the screen, and
 photos keep transferring.
@@ -94,7 +95,8 @@ The Bluetooth protocol code is adapted from [nsg](https://github.com/hurui200320
 which builds on [furble](https://github.com/gkoh/furble).
 
 libgphoto2 is LGPL 2.1 and is built from unmodified source as separate shared libraries.
-All third-party licenses are in `app/src/main/assets/licenses.txt` and in the app under
+The [Barlow](https://github.com/jpt/barlow) font is under the SIL Open Font License 1.1.
+All third-party licenses are in `app/src/main/assets` and in the app under
 **Open source licenses**.
 
 Photo Bridge is not affiliated with, endorsed by or sponsored by Nikon. Nikon and SnapBridge are trademarks of their owner.

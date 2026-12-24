@@ -1,32 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:clipToPadding="false"
     android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:paddingTop="8dp"
+        android:paddingBottom="16dp">
 
+        <!-- The only part that runs to the edges, as the picture needs the room -->
         <FrameLayout
+            android:id="@+id/picture"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:background="@android:color/black"
+            android:visibility="gone">
 
-            <ImageView
+            <com.hackeresq.photobridge.PhotoView
                 android:id="@+id/liveView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:adjustViewBounds="true"
-                android:background="@android:color/black"
                 android:contentDescription="@string/live_view"
-                android:maxHeight="480dp"
-                android:minHeight="200dp"
-                android:scaleType="fitCenter" />
+                android:maxHeight="480dp" />
 
             <View
                 android:id="@+id/focusMarker"
@@ -37,213 +36,233 @@
                 android:visibility="gone" />
         </FrameLayout>
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
-            android:id="@+id/exposure"
+        <!-- In place of the picture while there is none -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/guideCard"
+            style="?attr/materialCardViewFilledStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:saveEnabled="false"
-            android:visibility="gone"
-            app:singleSelection="true">
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/shutterSpeed"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:maxLines="2"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:saveEnabled="false" />
+                android:gravity="center_vertical"
+                android:minHeight="240dp"
+                android:orientation="vertical"
+                android:padding="24dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/aperture"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:maxLines="2"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:saveEnabled="false" />
+                <TextView
+                    android:id="@+id/guideTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceHeadlineSmall" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/iso"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:maxLines="2"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:saveEnabled="false" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/compensation"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:maxLines="2"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:saveEnabled="false" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
-
-        <LinearLayout
-            android:id="@+id/exposureAdjust"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/exposureLower"
-                style="?attr/borderlessButtonStyle"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:contentDescription="@string/previous_value"
-                android:padding="0dp"
-                android:text="−"
-                android:textAppearance="?attr/textAppearanceTitleLarge"
-                tools:ignore="HardcodedText" />
-
-            <com.google.android.material.slider.Slider
-                android:id="@+id/exposureSlider"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:saveEnabled="false"
-                app:tickVisible="false" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/exposureHigher"
-                style="?attr/borderlessButtonStyle"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:contentDescription="@string/next_value"
-                android:padding="0dp"
-                android:text="+"
-                android:textAppearance="?attr/textAppearanceTitleLarge"
-                tools:ignore="HardcodedText" />
-        </LinearLayout>
+                <TextView
+                    android:id="@+id/guide"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:lineSpacingMultiplier="1.1"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <TextView
             android:id="@+id/status"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="10dp"
+            android:layout_marginEnd="20dp"
             android:accessibilityLiveRegion="polite"
-            android:textAppearance="?attr/textAppearanceBodyLarge"
-            android:textIsSelectable="true" />
-
-        <TextView
-            android:id="@+id/guide"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:minLines="2"
             android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:visibility="gone" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/shutter"
-            android:layout_width="match_parent"
-            android:layout_height="72dp"
-            android:layout_marginTop="12dp"
-            android:text="@string/shutter"
-            android:textAppearance="?attr/textAppearanceTitleMedium" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/liveViewOn"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:checked="true"
-            android:minHeight="48dp"
-            android:saveEnabled="false"
-            android:text="@string/live_view_on" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/autofocus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:checked="true"
-            android:minHeight="48dp"
-            android:text="@string/autofocus" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/self_timer"
-            android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-        <com.google.android.material.button.MaterialButtonToggleGroup
-            android:id="@+id/timer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:selectionRequired="true"
-            app:singleSelection="true">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/timerOff"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/timer_off" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/timer2"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/timer_2" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/timer5"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/timer_5" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/timer10"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/timer_10" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/connect"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/connect" />
-
-        <include
-            android:id="@+id/bridge"
-            layout="@layout/card_status" />
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textIsSelectable="true" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/copyLog"
             style="?attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
             android:text="@string/copy_log"
             android:visibility="gone" />
 
-        <TextView
+        <LinearLayout
+            android:id="@+id/controls"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/exposure"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/panel"
+                android:padding="4dp"
+                android:saveEnabled="false"
+                android:visibility="gone"
+                app:innerCornerSize="12dp"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/shutterSpeed"
+                    style="@style/Button.Option.Segment"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_weight="1"
+                    android:maxLines="2"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp"
+                    android:saveEnabled="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/aperture"
+                    style="@style/Button.Option.Segment"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_weight="1"
+                    android:maxLines="2"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp"
+                    android:saveEnabled="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/iso"
+                    style="@style/Button.Option.Segment"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_weight="1"
+                    android:maxLines="2"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp"
+                    android:saveEnabled="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/compensation"
+                    style="@style/Button.Option.Segment"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_weight="1"
+                    android:maxLines="2"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp"
+                    android:saveEnabled="false" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <com.hackeresq.photobridge.remote.ValuePicker
+                android:id="@+id/exposureValues"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:saveEnabled="false"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/liveViewOn"
+                    style="@style/Button.Option"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:saveEnabled="false"
+                    android:text="@string/live_view_on"
+                    app:icon="@drawable/ic_live_view" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/autofocus"
+                    style="@style/Button.Option"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:saveEnabled="false"
+                    android:text="@string/autofocus"
+                    app:icon="@drawable/ic_focus" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/timer"
+                    style="@style/Button.Option"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:saveEnabled="false"
+                    android:text="@string/self_timer"
+                    app:icon="@drawable/ic_timer" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:minHeight="132dp">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/lastImage"
+                    android:layout_width="60dp"
+                    android:layout_height="60dp"
+                    android:layout_gravity="start|center_vertical"
+                    android:layout_marginStart="8dp"
+                    android:contentDescription="@string/last_photo"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:scaleType="centerCrop"
+                    android:visibility="gone"
+                    app:shapeAppearanceOverlay="@style/Shape.Thumbnail" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/shutter"
+                    android:layout_width="98dp"
+                    android:layout_height="98dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/shutter_button"
+                    android:contentDescription="@string/shutter"
+                    android:stateListAnimator="@null"
+                    android:textAppearance="?attr/textAppearanceHeadlineMedium"
+                    android:textColor="@color/on_pressable" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/disconnect"
+                    style="?attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end|center_vertical"
+                    android:text="@string/disconnect"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <Space
+            android:id="@+id/filler"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/connect"
+            style="@style/Button.Main"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
             android:layout_marginTop="16dp"
-            android:text="@string/remote_help"
-            android:textAppearance="?attr/textAppearanceBodyMedium" />
+            android:layout_marginEnd="16dp"
+            android:text="@string/connect" />
     </LinearLayout>
 </ScrollView>

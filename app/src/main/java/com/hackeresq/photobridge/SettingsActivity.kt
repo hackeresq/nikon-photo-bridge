@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.StatusBarManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -14,7 +16,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import android.view.View
 import android.widget.Toast
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.doOnLayout
 import androidx.core.widget.doAfterTextChanged
@@ -23,7 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.hackeresq.photobridge.databinding.ActivitySettingsBinding
-import com.hackeresq.photobridge.location.LocationFragment
+import com.hackeresq.photobridge.location.BluetoothAccess
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.location.PairingStore
 import com.hackeresq.photobridge.location.PhoneLocation
@@ -47,14 +48,14 @@ class SettingsActivity : AppCompatActivity() {
 
     private val askBluetoothAccess =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-            if (LocationFragment.NEEDED.all { granted[it] == true }) pair() else toast(R.string.pair_needs_access)
+            if (BluetoothAccess.NEEDED.all { granted[it] == true }) pair() else toast(R.string.pair_needs_access)
         }
     private val askBluetooth = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (bluetoothOn()) pair()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        showEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -63,6 +64,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.toolbar.setNavigationOnClickListener { finish() }
         binding.activeNote.visibility = if (BridgeState.state.value.running) View.VISIBLE else View.GONE
         binding.licenses.setOnClickListener { showLicenses() }
+        binding.showLog.setOnClickListener { showLog() }
         binding.version.text = getString(R.string.version, packageManager.getPackageInfo(packageName, 0).versionName)
         binding.openFolder.setOnClickListener { openFolder() }
 
@@ -88,7 +90,7 @@ class SettingsActivity : AppCompatActivity() {
             if (state.pairOnly && state.phase != SharePhase.OFF) {
                 LocationShareService.stop(this)
             } else {
-                askBluetoothAccess.launch(LocationFragment.ASKED)
+                askBluetoothAccess.launch(BluetoothAccess.ASKED)
             }
         }
         binding.pairSteps.text = Guide.format(resources.getStringArray(R.array.pair_steps).toList(), current = -1)
@@ -119,7 +121,6 @@ class SettingsActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         Settings.save(this, read())
-        if (!binding.shareLocation.isChecked && LocationShareService.state.value.automatic) LocationShareService.stop(this)
     }
 
     override fun onDestroy() {
@@ -135,7 +136,6 @@ class SettingsActivity : AppCompatActivity() {
         binding.storageFolder.setText(s.storageFolder)
         binding.skipInstructions.isChecked = s.skipInstructions
         binding.tagLocation.isChecked = s.tagLocation
-        binding.shareLocation.isChecked = s.shareLocation
         binding.setClock.isChecked = s.setClock
     }
 
@@ -151,7 +151,6 @@ class SettingsActivity : AppCompatActivity() {
             storageFolder = folder.takeIf { Settings.folderProblem(it) == null } ?: saved.storageFolder,
             skipInstructions = binding.skipInstructions.isChecked,
             tagLocation = binding.tagLocation.isChecked,
-            shareLocation = binding.shareLocation.isChecked,
             setClock = binding.setClock.isChecked,
         )
     }
@@ -197,7 +196,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun showMethod() = with(binding) {
         methodHelp.setText(if (usesFtp()) R.string.method_ftp_help else R.string.method_direct_help)
         ftpTitle.visibility = if (usesFtp()) View.VISIBLE else View.GONE
-        this.ftp.root.visibility = ftpTitle.visibility
+        ftpCard.visibility = ftpTitle.visibility
     }
 
     private fun selectedBase() =
@@ -233,10 +232,29 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    /** For finding out why something did not work. Leaves out the Wi-Fi name and key, and the location. */
+    private fun showLog() {
+        fun part(title: Int, lines: List<String>) =
+            getString(title) + "\n" + lines.asReversed().joinToString("\n").ifEmpty { getString(R.string.log_empty) }
+        val log = part(R.string.receive_photos, BridgeState.state.value.log) + "\n\n" +
+            part(R.string.section_bluetooth, LocationShareService.state.value.log)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.section_log)
+            .setMessage(log)
+            .setPositiveButton(R.string.close, null)
+            .setNeutralButton(R.string.copy) { _, _ ->
+                getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText(getString(R.string.section_log), log))
+                toast(R.string.log_copied)
+            }
+            .show()
+    }
+
     private fun showLicenses() {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.licenses)
-            .setMessage(assets.open("licenses.txt").bufferedReader().use { it.readText() })
+            .setMessage(listOf("licenses.txt", "barlow-license.txt")
+                .joinToString("\n\n") { file -> assets.open(file).bufferedReader().use { it.readText() } })
             .setPositiveButton(R.string.close, null)
             .show()
     }

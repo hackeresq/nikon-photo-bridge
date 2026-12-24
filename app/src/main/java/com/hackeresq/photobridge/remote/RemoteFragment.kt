@@ -6,11 +6,13 @@ import android.content.ClipboardManager
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Toast
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -21,13 +23,14 @@ import com.hackeresq.photobridge.BridgeState
 import com.hackeresq.photobridge.Guide
 import com.hackeresq.photobridge.InstructionsDialog
 import com.hackeresq.photobridge.PairFirst
+import com.hackeresq.photobridge.PhotoActions
 import com.hackeresq.photobridge.R
+import com.hackeresq.photobridge.RecentPhotos
 import com.hackeresq.photobridge.Settings
 import com.hackeresq.photobridge.databinding.FragmentRemoteBinding
-import com.hackeresq.photobridge.location.LocationShareService
-import com.hackeresq.photobridge.show
 import com.hackeresq.photobridge.showSettingsProblem
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -35,7 +38,7 @@ import kotlin.math.roundToInt
 class RemoteFragment : Fragment(R.layout.fragment_remote) {
     private lateinit var binding: FragmentRemoteBinding
     private val model: RemoteViewModel by activityViewModels()
-    private val pairFirst = PairFirst(this) { InstructionsDialog.showOrContinue(this, R.array.remote_steps) }
+    private val pairFirst = PairFirst(this, "remote") { InstructionsDialog.showOrContinue(this, R.array.remote_steps) }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentRemoteBinding.bind(view)
@@ -43,36 +46,37 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
         pairFirst.attach()
         InstructionsDialog.onContinue(this, ::connect)
         binding.autofocus.isChecked = CameraControl.focusFirst
-        binding.autofocus.setOnCheckedChangeListener { _, checked -> CameraControl.focusFirst = checked }
+        binding.autofocus.addOnCheckedChangeListener { _, checked -> CameraControl.focusFirst = checked }
         binding.liveViewOn.isChecked = CameraControl.liveViewChosen
-        binding.liveViewOn.setOnCheckedChangeListener { _, checked -> CameraControl.liveViewChosen = checked }
+        binding.liveViewOn.addOnCheckedChangeListener { _, checked -> CameraControl.liveViewChosen = checked }
         binding.shutter.setOnClickListener { model.takePhoto() }
-        binding.timer.check(TIMERS.entries.first { it.value == model.timerSeconds }.key)
-        binding.timer.addOnButtonCheckedListener { _, button, checked ->
-            if (checked) model.timerSeconds = TIMERS.getValue(button)
+        binding.timer.setOnClickListener {
+            model.timerSeconds = TIMERS[(TIMERS.indexOf(model.timerSeconds) + 1) % TIMERS.size]
+            showTimer()
+        }
+        showTimer()
+        binding.lastImage.setOnClickListener {
+            val photo = BridgeState.state.value.lastUri ?: return@setOnClickListener
+            if (!PhotoActions.open(requireContext(), photo)) {
+                Toast.makeText(requireContext(), R.string.no_photo_app, Toast.LENGTH_LONG).show()
+            }
         }
         binding.copyLog.setOnClickListener { copyLog() }
         setUpTapToFocus()
         val exposure = ExposurePanel(binding, model::changeExposure)
+        binding.disconnect.setOnClickListener { BridgeService.stop(requireContext()) }
         binding.connect.setOnClickListener {
-            if (model.state.value.phase == RemotePhase.OFF) {
-                if (Settings.load(requireContext()).manageWifi) {
-                    pairFirst.run(optional = true)
-                } else {
-                    InstructionsDialog.showOrContinue(this, R.array.remote_steps)
-                }
-            } else {
-                BridgeService.stop(requireContext())
+            when {
+                model.state.value.phase != RemotePhase.OFF -> BridgeService.stop(requireContext())
+                Settings.load(requireContext()).manageWifi -> pairFirst.run(optional = true)
+                else -> InstructionsDialog.showOrContinue(this, R.array.remote_steps)
             }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.state.collect(::render) }
-                launch {
-                    combine(BridgeState.state, LocationShareService.state, ::Pair)
-                        .collect { (bridge, share) -> binding.bridge.show(bridge, share) }
-                }
+                launch { BridgeState.state.map { it.lastUri }.distinctUntilChanged().collect(::showLastPhoto) }
                 launch { CameraControl.frame.collect(binding.liveView::setImageBitmap) }
                 launch { CameraControl.focus.collect(::showFocusMarker) }
                 launch { CameraControl.exposure.collect(exposure::show) }
@@ -154,14 +158,15 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
         focusMarker.visibility = View.VISIBLE
     }
 
-    private fun showGuide(phase: RemotePhase) = with(binding) {
-        val step = when (phase) {
-            RemotePhase.JOINING_WIFI -> 3
-            RemotePhase.CONNECTING -> 4
-            else -> null
-        }
-        guide.visibility = if (step == null) View.GONE else View.VISIBLE
-        if (step != null) guide.text = Guide.format(resources.getStringArray(R.array.remote_steps).toList(), step)
+    private fun showLastPhoto(photo: Uri?) {
+        binding.lastImage.isVisible = photo != null
+        photo?.let { RecentPhotos.show(binding.lastImage, it, THUMBNAIL, viewLifecycleOwner.lifecycleScope) }
+    }
+
+    private fun showTimer() = with(binding.timer) {
+        val seconds = model.timerSeconds
+        isChecked = seconds > 0
+        text = if (seconds > 0) getString(R.string.timer_seconds, seconds) else getString(R.string.self_timer)
     }
 
     private fun copyLog() {
@@ -172,33 +177,58 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
     }
 
     private fun render(state: RemoteState) = with(binding) {
-        val off = state.phase == RemotePhase.OFF
-        showGuide(state.phase)
+        val connected = state.phase in CONNECTED
+        val live = connected && state.liveView
+        picture.isVisible = live
+        guideCard.isVisible = !live
+        controls.isVisible = connected
+        filler.isVisible = !connected
+        connect.isVisible = !connected
+
+        guideTitle.setText(
+            when {
+                connected -> R.string.live_view_is_off
+                state.phase == RemotePhase.OFF -> R.string.not_connected
+                state.phase == RemotePhase.DISCONNECTING -> R.string.disconnecting
+                else -> R.string.connecting_title
+            },
+        )
+        val step = when (state.phase) {
+            RemotePhase.JOINING_WIFI -> 3
+            RemotePhase.CONNECTING -> 4
+            else -> null
+        }
+        guide.text = when {
+            step != null -> Guide.connecting(requireContext(), direct = true, step)
+            connected -> getString(R.string.live_view_off_help)
+            else -> getString(R.string.remote_help)
+        }
 
         status.text = when (state.phase) {
-            RemotePhase.OFF -> state.message ?: "Not connected"
+            RemotePhase.OFF -> state.message
             RemotePhase.JOINING_WIFI -> state.message ?: "Looking for the camera's Wi-Fi"
-            RemotePhase.CONNECTING -> state.message?.let { "${it.removeSuffix(".")}. Trying again." } ?: "Connecting. Check the camera's screen in case it asks you to confirm."
-            RemotePhase.LIVE -> state.countdown?.let { "Taking the photo in $it" } ?: state.message
-                ?: if (state.liveView) {
-                    "Connected. Tap the picture to focus there."
-                } else {
-                    "Connected. Use the camera's own shutter button. New photos are copied to this phone, also after you leave this screen."
-                }
+            RemotePhase.CONNECTING -> state.message?.let { "${it.removeSuffix(".")}. Trying again." }
+                ?: "Connecting. Check the camera's screen in case it asks you to confirm."
+            RemotePhase.LIVE -> state.countdown?.let { "Taking the photo in $it. Tap the button to cancel." } ?: state.message
+                ?: if (state.liveView) "Tap the picture to focus there. The camera's own buttons are off." else null
             RemotePhase.TAKING_PHOTO -> "Taking the photo"
             RemotePhase.COPYING -> "Copying the photo to this phone"
-            RemotePhase.DISCONNECTING -> "Disconnecting"
+            RemotePhase.DISCONNECTING -> null
         }
-        connect.setText(if (off) R.string.connect else R.string.disconnect)
-        connect.isEnabled = state.phase != RemotePhase.DISCONNECTING
-        shutter.setText(if (state.countdown != null) R.string.cancel_timer else R.string.shutter)
-        shutter.isEnabled = state.phase == RemotePhase.LIVE
-        copyLog.visibility = if (state.connectLog != null) View.VISIBLE else View.GONE
+        copyLog.isVisible = state.connectLog != null
 
-        root.keepScreenOn = !off
+        connect.setText(if (state.phase == RemotePhase.OFF) R.string.connect else R.string.cancel)
+        connect.isEnabled = state.phase != RemotePhase.DISCONNECTING
+        shutter.isEnabled = state.phase == RemotePhase.LIVE
+        shutter.text = state.countdown?.toString()
+        shutter.contentDescription = getString(if (state.countdown != null) R.string.cancel_timer else R.string.shutter)
+
+        root.keepScreenOn = state.phase != RemotePhase.OFF
     }
 
     private companion object {
-        val TIMERS = mapOf(R.id.timerOff to 0, R.id.timer2 to 2, R.id.timer5 to 5, R.id.timer10 to 10)
+        val CONNECTED = setOf(RemotePhase.LIVE, RemotePhase.TAKING_PHOTO, RemotePhase.COPYING)
+        val TIMERS = listOf(0, 2, 5, 10)
+        const val THUMBNAIL = 256
     }
 }

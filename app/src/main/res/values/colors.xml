@@ -1,4 +1,17 @@
 <resources>
     <color name="ic_background">#1F2933</color>
-    <color name="connected">#2E7D32</color>
+
+    <!-- One dark look in every screen: amber is on or can be tapped, green is connected. -->
+    <color name="background">#0E1011</color>
+    <color name="card">#1C2022</color>
+    <color name="raised">#30363A</color>
+    <color name="dialog">#24292C</color>
+    <color name="text">#F2F3F3</color>
+    <color name="text_muted">#A3A9AC</color>
+    <color name="outline">#858C90</color>
+    <color name="accent">#F2B84B</color>
+    <color name="on_accent">#2A1D00</color>
+    <color name="connected">#8ADBA6</color>
+    <color name="error">#FFB4AB</color>
+    <color name="on_error">#690005</color>
 </resources>

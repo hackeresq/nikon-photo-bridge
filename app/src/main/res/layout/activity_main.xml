@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
@@ -8,9 +7,17 @@
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        app:menu="@menu/main"
-        app:title="@string/app_name">
+        android:layout_height="?attr/actionBarSize">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/settings"
+            style="@style/Button.Icon"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical"
+            android:contentDescription="@string/section_settings"
+            app:icon="@drawable/ic_settings"
+            xmlns:app="http://schemas.android.com/apk/res-auto" />
 
         <TextView
             android:id="@+id/connection"
@@ -26,50 +33,6 @@
             android:paddingEnd="12dp"
             android:textAppearance="?attr/textAppearanceLabelLarge" />
     </com.google.android.material.appbar.MaterialToolbar>
-
-    <com.google.android.material.button.MaterialButtonToggleGroup
-        android:id="@+id/modes"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        app:selectionRequired="true"
-        app:singleSelection="true">
-
-        <!-- MainActivity sets the selection to match the screen being shown. -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/modeTransfer"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:saveEnabled="false"
-            android:text="@string/mode_transfer" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/modeRemote"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:saveEnabled="false"
-            android:text="@string/mode_remote" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/modeLocation"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:saveEnabled="false"
-            android:text="@string/mode_location" />
-    </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/screen"

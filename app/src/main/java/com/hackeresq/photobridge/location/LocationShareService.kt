@@ -353,9 +353,6 @@ class LocationShareService : Service() {
         private val _cameraNetworks = MutableSharedFlow<CameraNetwork>(extraBufferCapacity = 1)
         val cameraNetworks: SharedFlow<CameraNetwork> = _cameraNetworks
 
-        /** The user stopped sharing, so it should not start again by itself while the app stays open. */
-        private var declined = false
-
         internal fun update(change: (ShareState) -> ShareState) = _state.update(change)
 
         // Leaves out the location itself, as this log is meant to be shared when something fails.
@@ -365,17 +362,17 @@ class LocationShareService : Service() {
 
         val running: Boolean get() = _state.value.phase != SharePhase.OFF
 
+        /** Switched on by hand, so this keeps looking for the camera until it is switched off. */
         fun start(context: Context) {
-            declined = false
             context.startForegroundService(Intent(context, LocationShareService::class.java))
         }
 
         /**
-         * Call when the app comes to the front. Connects to the camera if it is paired and nothing else
+         * Call when the app comes to the front or the camera is free again. Connects to the camera if it is paired and nothing else
          * is using it, unless the user has turned that off.
          */
         fun startAutomatically(context: Context) {
-            if (declined || running || !shouldStartAutomatically(Settings.load(context), BridgeState.state.value)) return
+            if (running || !shouldStartAutomatically(Settings.load(context), BridgeState.state.value)) return
             if (!WifiStarter(context).possible || !PhoneLocation(context).switchedOn) return
             context.startForegroundService(Intent(context, LocationShareService::class.java).setAction(ACTION_AUTOMATIC))
         }
@@ -383,16 +380,6 @@ class LocationShareService : Service() {
         /** The camera may be busy with FTP, which connecting over Bluetooth would end. */
         internal fun shouldStartAutomatically(settings: Settings, bridge: UiState) =
             settings.shareLocation && !settings.useFtp && !bridge.running
-
-        /** Call when the app is opened anew. */
-        fun forgetDeclined() {
-            declined = false
-        }
-
-        fun stopByUser(context: Context) {
-            declined = true
-            stop(context)
-        }
 
         /** Pairs with a camera that is ready for it. An earlier pairing is kept until that has worked. */
         fun pair(context: Context) {

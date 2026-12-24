@@ -1,14 +1,19 @@
 package com.hackeresq.photobridge
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.fragment.app.commit
 import androidx.fragment.app.commitNow
@@ -16,56 +21,71 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.databinding.ActivityMainBinding
-import com.hackeresq.photobridge.location.LocationFragment
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.remote.RemoteFragment
 import com.hackeresq.photobridge.remote.RemoteViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** Holds the mode switch and shows the screen of the chosen mode. */
+/** Holds the bar at the top, and shows the home screen or remote control under it. */
 class MainActivity : AppCompatActivity() {
     private val remote: RemoteViewModel by viewModels()
+    private lateinit var binding: ActivityMainBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        showEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val binding = ActivityMainBinding.inflate(layoutInflater)
+        binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.padForSystemBars()
 
-        binding.toolbar.setOnMenuItemClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-            true
-        }
+        binding.settings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        supportFragmentManager.addOnBackStackChangedListener(::showTitle)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(BridgeState.state, LocationShareService.state, CameraBattery.percent, CameraLinkStatus.Companion::of)
-                    .distinctUntilChanged()
-                    .collect { binding.connection.show(it) }
+                launch {
+                    combine(BridgeState.state, LocationShareService.state, CameraBattery.percent, CameraLinkStatus.Companion::of)
+                        .distinctUntilChanged()
+                        .collect { binding.connection.show(it) }
+                }
+                launch {
+                    // The camera keeps one connection at a time, so its location waits until receiving stops.
+                    BridgeState.state.map { it.running }.distinctUntilChanged().drop(1).collect { running ->
+                        if (!running) LocationShareService.startAutomatically(this@MainActivity)
+                    }
+                }
             }
         }
 
         if (savedInstanceState == null) {
-            LocationShareService.forgetDeclined()
-            val sharing = LocationShareService.state.value
-            val first = if (LocationShareService.running && !sharing.automatic) LocationFragment() else TransferFragment()
-            supportFragmentManager.commitNow { replace(R.id.screen, first) }
+            supportFragmentManager.commitNow { replace(R.id.screen, HomeFragment()) }
             startIfAsked(intent)
             if (Settings.load(this).needsSetup) startActivity(Intent(this, SetupActivity::class.java))
         }
-        binding.modes.check(
-            when (supportFragmentManager.findFragmentById(R.id.screen)) {
-                is RemoteFragment -> R.id.modeRemote
-                is LocationFragment -> R.id.modeLocation
-                else -> R.id.modeTransfer
-            },
-        )
-        binding.modes.addOnButtonCheckedListener { _, button, checked ->
-            if (checked) showMode(button)
+        showTitle()
+    }
+
+    fun openRemote() {
+        if (supportFragmentManager.backStackEntryCount > 0 || supportFragmentManager.isStateSaved) return
+        supportFragmentManager.commit {
+            setReorderingAllowed(true)
+            replace(R.id.screen, RemoteFragment())
+            addToBackStack(null)
         }
+    }
+
+    private fun showTitle() = with(binding) {
+        val home = supportFragmentManager.backStackEntryCount == 0
+        toolbar.setTitle(if (home) R.string.app_name else R.string.remote)
+        if (home) toolbar.navigationIcon = null else toolbar.setNavigationIcon(R.drawable.ic_back)
+        toolbar.setNavigationIconTint(ContextCompat.getColor(this@MainActivity, R.color.text))
+        toolbar.navigationContentDescription = if (home) null else getString(R.string.back)
+        settings.isVisible = home
     }
 
     override fun onStart() {
@@ -92,27 +112,14 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    private fun showMode(button: Int) {
-        val toRemote = button == R.id.modeRemote
-        // The camera keeps one connection at a time. All but FTP use the Wi-Fi that can be turned on from here.
-        // Sharing that started by itself goes on until the bridge or remote control needs the camera.
-        if (button != R.id.modeLocation && !LocationShareService.state.value.automatic) {
-            LocationShareService.stop(this, turnOnWifi = toRemote || !Settings.load(this).useFtp)
-        }
-        supportFragmentManager.commit {
-            val screen = when (button) {
-                R.id.modeRemote -> RemoteFragment()
-                R.id.modeLocation -> LocationFragment()
-                else -> TransferFragment()
-            }
-            replace(R.id.screen, screen)
-        }
-    }
-
     companion object {
         const val ACTION_START_BRIDGE = "com.hackeresq.photobridge.START_BRIDGE"
     }
 }
+
+/** The app is always dark, so the system's icons on top of it are always light. */
+fun ComponentActivity.showEdgeToEdge() =
+    enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
 
 /** Keeps content clear of the status bar, navigation bar, camera cutout and keyboard. */
 fun View.padForSystemBars() {

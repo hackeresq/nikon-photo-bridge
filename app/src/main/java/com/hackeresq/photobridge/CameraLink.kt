@@ -208,7 +208,7 @@ class CameraLink(
                     alarms.cancel(checkAlarm)
                     searchFully()
                 }
-                BridgeState.log("Joined camera Wi-Fi \"$ssid\"")
+                BridgeState.log("Joined the camera's Wi-Fi")
             }
 
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {

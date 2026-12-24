@@ -1,9 +1,11 @@
 package com.hackeresq.photobridge
 
+import android.content.Context
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.StyleSpan
+import com.hackeresq.photobridge.location.PairingStore
 
 /** Numbered instructions that show which step the user is on. */
 object Guide {
@@ -17,6 +19,12 @@ object Guide {
                 setSpan(StyleSpan(Typeface.BOLD), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
+    }
+
+    /** While connecting. With a paired camera the app does the steps before [current] itself, so they are left out. */
+    fun connecting(context: Context, direct: Boolean, current: Int): CharSequence {
+        val steps = context.resources.getStringArray(if (direct) R.array.remote_steps else R.array.transfer_steps).toList()
+        return if (direct && PairingStore(context).paired) steps[current] else format(steps, current)
     }
 
     internal fun line(index: Int, step: String, current: Int): String =
