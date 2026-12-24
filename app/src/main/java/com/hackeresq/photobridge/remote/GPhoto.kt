@@ -60,9 +60,9 @@ object GPhoto {
     /** How full the camera's battery is in percent, or null if it does not say. */
     fun battery(): Int? = nativeBattery().takeIf { it >= 0 }
 
-    /** Waits for the camera to save a photo or video, however it was taken. */
-    fun waitForPhoto(timeoutMs: Int): CameraPhoto? =
-        nativeWaitForPhoto(timeoutMs)?.let { (folder, name) -> CameraPhoto(folder, name) }
+    /** Asks for a photo or video the camera saved since the last time, however it was taken. */
+    fun nextPhoto(): CameraPhoto? =
+        nativeNextPhoto()?.let { (folder, name) -> CameraPhoto(folder, name) }
 
     /** The camera's numbers for everything on its cards. Also empty if the camera did not answer. */
     fun listFiles(): IntArray = nativeListFiles()
@@ -87,7 +87,7 @@ object GPhoto {
     private external fun nativeCapture(): Array<String>
     private external fun nativeReleaseControls()
     private external fun nativeBattery(): Int
-    private external fun nativeWaitForPhoto(timeoutMs: Int): Array<String>?
+    private external fun nativeNextPhoto(): Array<String>?
     private external fun nativeListFiles(): IntArray
     private external fun nativeFileName(handle: Int): String
     private external fun nativeDownloadFile(handle: Int, target: String)

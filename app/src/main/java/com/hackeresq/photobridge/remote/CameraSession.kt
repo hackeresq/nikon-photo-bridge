@@ -119,8 +119,9 @@ class CameraSession(
             }
             checkBattery()
             try {
-                copyNewPhotos()
+                val more = copyNewPhotos()
                 failures = 0
+                if (!more) pauseWatching()
             } catch (e: GPhotoException) {
                 if (++failures >= allowedFailures(e)) throw e
                 delay(100)
@@ -135,11 +136,21 @@ class CameraSession(
         CameraBattery.percent.value = GPhoto.battery()
     }
 
-    private fun copyNewPhotos() {
-        val added = GPhoto.waitForPhoto(if (control.screenOpen) SHORT_WAIT_MS else LONG_WAIT_MS)
+    /** Every check costs both batteries, so there is only one a second. Buttons on the screen end the wait. */
+    private suspend fun pauseWatching() {
+        val end = SystemClock.elapsedRealtime() + CHECK_INTERVAL_MS
+        while (SystemClock.elapsedRealtime() < end && !control.shutterPressed.get() && !control.wantsLiveView) {
+            delay(if (control.screenOpen) BUTTON_INTERVAL_MS else CHECK_INTERVAL_MS)
+        }
+    }
+
+    /** Returns whether there was a photo, in which case more may be waiting. */
+    private fun copyNewPhotos(): Boolean {
+        val added = GPhoto.nextPhoto()
         val now = SystemClock.elapsedRealtime()
         added?.let { newPhotos.added(it, now) }?.let(::copy)
         newPhotos.rawsToCopy(now).forEach(::copy)
+        return added != null
     }
 
     private suspend fun CoroutineScope.runLiveView() {
@@ -226,9 +237,9 @@ class CameraSession(
         const val CONNECT_ATTEMPTS = 3
         const val MAX_FAILURES = 10
         const val MAX_NETWORK_FAILURES = 2
-        const val SHORT_WAIT_MS = 300
+        const val CHECK_INTERVAL_MS = 1_000L
+        const val BUTTON_INTERVAL_MS = 50L
         const val BATTERY_INTERVAL_MS = 2 * 60_000L
-        const val LONG_WAIT_MS = 1_000
 
         // Shared by every session, as libgphoto2 is only ever used from one thread.
         val cameraThread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()

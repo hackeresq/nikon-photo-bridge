@@ -350,15 +350,23 @@ JNIEXPORT void FN(nativeReleaseControls) (JNIEnv *env, jobject self)
 		last_error[0] = 0;
 }
 
-/* Waits for the camera to save a file. Returns its folder and name, or null if there was none. */
-JNIEXPORT jobjectArray FN(nativeWaitForPhoto) (JNIEnv *env, jobject self, jint timeout_ms)
+/* Asks once whether the camera saved a file. Returns its folder and name, or null if there was none. */
+JNIEXPORT jobjectArray FN(nativeNextPhoto) (JNIEnv *env, jobject self)
 {
 	CameraEventType type = GP_EVENT_UNKNOWN;
 	void *data = NULL;
 	jobjectArray result = NULL;
-	int ret = camera
-		? gp_camera_wait_for_event (camera, timeout_ms, &type, &data, context)
-		: GP_ERROR_BAD_PARAMETERS;
+	int ret = GP_ERROR_BAD_PARAMETERS;
+
+	/* The camera also reports things like changed settings, one at a time. Skip those. */
+	for (int skipped = 0; camera && skipped < 50; skipped++) {
+		free (data);
+		data = NULL;
+		type = GP_EVENT_UNKNOWN;
+		ret = gp_camera_wait_for_event (camera, 0, &type, &data, context);
+		if (ret < GP_OK || type == GP_EVENT_TIMEOUT || type == GP_EVENT_FILE_ADDED)
+			break;
+	}
 
 	if (ret < GP_OK) {
 		throw_error (env, "Lost track of new photos", ret);
