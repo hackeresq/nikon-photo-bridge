@@ -1,4 +1,4 @@
-# nikon-photo-bridge
+# Nikon Photo Bridge
 
 A small Android app that receives photos from a Nikon Z5II as they are taken,
 using the camera's built-in FTP upload. It replaces SnapBridge for photo transfer.
