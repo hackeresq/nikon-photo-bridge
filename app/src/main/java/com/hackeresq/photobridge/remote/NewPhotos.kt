@@ -5,7 +5,7 @@ package com.hackeresq.photobridge.remote
  * RAW is only copied when no JPEG comes with it, and a photo saved to both cards is copied once.
  */
 class NewPhotos {
-    private val copied = ArrayDeque<String>()
+    private val copied = LinkedHashSet<String>()
     private val waitingRaws = mutableListOf<CameraPhoto>()
     private var lastAdded = 0L
 
@@ -27,7 +27,7 @@ class NewPhotos {
     fun copied(photo: CameraPhoto) {
         copied += photo.name.uppercase()
         // Only recent ones, because the camera starts numbering again at some point.
-        if (copied.size > 100) copied.removeFirst()
+        if (copied.size > 3_000) copied.remove(copied.first())
     }
 
     /** RAWs that turned out to have no JPEG, once the camera has been quiet for a moment. */

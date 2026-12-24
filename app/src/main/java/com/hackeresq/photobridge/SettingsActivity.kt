@@ -66,6 +66,8 @@ class SettingsActivity : AppCompatActivity() {
         binding.storageFolder.doAfterTextChanged { showStorageResult() }
         binding.storageBase.addOnButtonCheckedListener { _, _, checked -> if (checked) showStorageResult() }
 
+        binding.transferMethod.addOnButtonCheckedListener { _, _, checked -> if (checked) showMethod() }
+
         // After a rotation the fields restore themselves, including anything not saved yet.
         if (savedInstanceState == null) show(Settings.load(this))
     }
@@ -73,6 +75,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
         wifi.updateAvailability()
+        showMethod()
     }
 
     override fun onPause() {
@@ -88,6 +91,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun show(s: Settings) {
         wifi.show(s)
         ftp.show(s)
+        binding.transferMethod.check(if (s.useFtp) R.id.methodFtp else R.id.methodDirect)
         binding.storageBase.check(if (s.storageBase == Settings.PICTURES) R.id.basePictures else R.id.baseDcim)
         binding.storageFolder.setText(s.storageFolder)
         binding.skipInstructions.isChecked = s.skipInstructions
@@ -100,12 +104,21 @@ class SettingsActivity : AppCompatActivity() {
         val folder = binding.storageFolder.text.toString().trim()
         val fields = ftp.readInto(wifi.readInto(saved))
         return fields.copy(
+            useFtp = usesFtp(),
             ftpPort = fields.ftpPort.takeIf { it != 0 } ?: saved.ftpPort,
             storageBase = selectedBase(),
             storageFolder = folder.takeIf { Settings.folderProblem(it) == null } ?: saved.storageFolder,
             skipInstructions = binding.skipInstructions.isChecked,
             tagLocation = binding.tagLocation.isChecked,
         )
+    }
+
+    private fun usesFtp() = binding.transferMethod.checkedButtonId == R.id.methodFtp
+
+    private fun showMethod() = with(binding) {
+        methodHelp.setText(if (usesFtp()) R.string.method_ftp_help else R.string.method_direct_help)
+        ftpTitle.visibility = if (usesFtp()) View.VISIBLE else View.GONE
+        this.ftp.root.visibility = ftpTitle.visibility
     }
 
     private fun selectedBase() =

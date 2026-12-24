@@ -17,13 +17,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.BridgeService
-import com.hackeresq.photobridge.BridgeState
 import com.hackeresq.photobridge.Guide
 import com.hackeresq.photobridge.InstructionsDialog
 import com.hackeresq.photobridge.R
 import com.hackeresq.photobridge.Settings
 import com.hackeresq.photobridge.databinding.FragmentRemoteBinding
-import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.showSettingsProblem
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -37,10 +35,10 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
         binding = FragmentRemoteBinding.bind(view)
 
         InstructionsDialog.onContinue(this, ::connect)
-        binding.autofocus.isChecked = model.focusFirst
-        binding.autofocus.setOnCheckedChangeListener { _, checked -> model.focusFirst = checked }
-        binding.liveViewOn.isChecked = model.wantsLiveView
-        binding.liveViewOn.setOnCheckedChangeListener { _, checked -> model.wantsLiveView = checked }
+        binding.autofocus.isChecked = CameraControl.focusFirst
+        binding.autofocus.setOnCheckedChangeListener { _, checked -> CameraControl.focusFirst = checked }
+        binding.liveViewOn.isChecked = CameraControl.liveViewChosen
+        binding.liveViewOn.setOnCheckedChangeListener { _, checked -> CameraControl.liveViewChosen = checked }
         binding.shutter.setOnClickListener { model.takePhoto() }
         binding.timer.check(TIMERS.entries.first { it.value == model.timerSeconds }.key)
         binding.timer.addOnButtonCheckedListener { _, button, checked ->
@@ -52,25 +50,35 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
             if (model.state.value.phase == RemotePhase.OFF) {
                 InstructionsDialog.showOrContinue(this, R.array.remote_steps)
             } else {
-                model.disconnect()
+                BridgeService.stop(requireContext())
             }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.state.collect(::render) }
-                launch { model.frame.collect(binding.liveView::setImageBitmap) }
-                launch { model.focus.collect(::showFocusMarker) }
+                launch { CameraControl.frame.collect(binding.liveView::setImageBitmap) }
+                launch { CameraControl.focus.collect(::showFocusMarker) }
             }
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        CameraControl.screenOpen = true
+    }
+
     override fun onStop() {
         super.onStop()
-        // Live view drains the camera, so do not leave it running unseen. While Wi-Fi is still
-        // being joined, Android's own approval dialog may be what is covering this screen.
-        if (!requireActivity().isChangingConfigurations && model.state.value.phase != RemotePhase.JOINING_WIFI) {
-            model.disconnect()
+        if (requireActivity().isChangingConfigurations) return
+        // Live view drains the camera and disables its buttons, so it stops when nobody is looking.
+        CameraControl.screenOpen = false
+        model.stopTimer()
+        // Photos keep coming in, unless the user prefers FTP for that. While Wi-Fi is still being
+        // joined, Android's own approval dialog may be what is covering this screen.
+        val phase = model.state.value.phase
+        if (Settings.load(requireContext()).useFtp && phase != RemotePhase.OFF && phase != RemotePhase.JOINING_WIFI) {
+            BridgeService.stop(requireContext())
         }
     }
 
@@ -81,9 +89,7 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
             showSettingsProblem(problem)
             return
         }
-        LocationShareService.stop(requireContext(), turnOnWifi = true)
-        if (BridgeState.state.value.running) BridgeService.stop(requireContext())
-        model.connect(settings)
+        BridgeService.start(requireContext(), direct = true)
     }
 
     @SuppressLint("ClickableViewAccessibility") // Picking a spot in a picture has no click equivalent.
@@ -155,12 +161,12 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
         status.text = when (state.phase) {
             RemotePhase.OFF -> state.message ?: "Not connected"
             RemotePhase.JOINING_WIFI -> "Looking for the camera's Wi-Fi"
-            RemotePhase.CONNECTING -> "Connecting. Check the camera's screen in case it asks you to confirm."
+            RemotePhase.CONNECTING -> state.message?.let { "${it.removeSuffix(".")}. Trying again." } ?: "Connecting. Check the camera's screen in case it asks you to confirm."
             RemotePhase.LIVE -> state.countdown?.let { "Taking the photo in $it" } ?: state.message
                 ?: if (state.liveView) {
                     "Connected. Tap the picture to focus there."
                 } else {
-                    "Connected. Use the camera's own shutter button. New photos are copied to this phone while this screen is open."
+                    "Connected. Use the camera's own shutter button. New photos are copied to this phone, also after you leave this screen."
                 }
             RemotePhase.TAKING_PHOTO -> "Taking the photo"
             RemotePhase.COPYING -> "Copying the photo to this phone"

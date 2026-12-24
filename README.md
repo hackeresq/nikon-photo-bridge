@@ -1,19 +1,21 @@
 # Nikon Photo Bridge
 
-A small Android app that receives photos from a Nikon Z5II as they are taken,
-using the camera's built-in FTP upload. It replaces SnapBridge for photo transfer.
+A small Android app that copies photos from a Nikon Z5II to the phone as they are taken,
+and controls the camera remotely. It replaces SnapBridge for both.
 
 ## How it works
 
-- The camera hosts its own Wi-Fi network (access point mode) and uploads each new
-  photo over FTP.
+- The camera hosts its own Wi-Fi network (**Network menu > Connect to smart device > Wi-Fi connection**).
+  The app connects to the camera over it and copies each new photo in the background. Photos taken while
+  the phone was away are copied when it reconnects, as long as the bridge stayed on.
+- For RAW + JPEG only the JPEG is copied. Videos stay on the card.
 - The app joins the camera's network as a local-only link, so the phone keeps its
   normal internet connection, and rejoins when the camera wakes from sleep. After 15
   minutes without the camera it only checks when the screen turns on and about every ten
   minutes, to save battery.
-- A built-in FTP receiver writes the files straight to `DCIM/Nikon` (configurable in settings) as they arrive. An
-  interrupted upload can leave an incomplete photo there. If the camera sends it again
-  while the bridge is still on, the incomplete one is replaced.
+- Photos go to `DCIM/Nikon` (configurable in settings).
+- FTP is available as a backup, under **How photos get to this phone** in settings. The camera then sends
+  the photos itself, which needs an FTP profile on the camera.
 
 ## Install
 
@@ -26,14 +28,12 @@ The app walks you through this the first time it opens. To do it by hand, open s
 with the gear icon:
 
 1. Tap **Choose from nearby networks** to pick the camera's Wi-Fi, or type its name,
-   then enter its key (shown by the camera when creating the FTP profile in direct
-   connection mode). Android does not let apps read saved networks or their keys, and
+   then enter its key (the camera shows both when its Wi-Fi connection is on). Android does not let apps read saved networks or their keys, and
    listing nearby ones needs precise location access.
-2. Enter an FTP username, password and port. Use the same values as in the camera's
-   FTP profile.
-3. Go back, tap **Start bridge** and approve the camera's network when Android asks.
+2. Go back, tap **Start bridge** and approve the camera's network when Android asks.
 
-On the camera (**Network menu > Connect to FTP server**), the profile needs:
+To use FTP instead, choose it in settings and enter a username, password and port. On the
+camera (**Network menu > Connect to FTP server**), the profile needs:
 
 - Server type: FTP
 - Server address: the address shown in the app once it has joined the camera's network
@@ -42,33 +42,32 @@ On the camera (**Network menu > Connect to FTP server**), the profile needs:
 - Options > Upload RAW + JPEG as: JPEG only (recommended, keeps transfers fast)
 
 If the camera and phone are both on another network, such as home Wi-Fi with the
-camera in station mode, turn off **Join the camera's Wi-Fi automatically** and the app
-only runs the receiver.
+camera in station mode, turn off **Join the camera's Wi-Fi automatically**. For the
+camera connection, also enter the camera's IP address.
 
 ## Location
 
 There are two ways to get a location into your photos:
 
-- **On the phone:** turn on **Add location to received photos** in settings. JPEGs that arrive over
-  FTP get the phone's location from the moment they were taken. The originals on the card do not change.
+- **On the phone:** turn on **Add location to received photos** in settings. Received JPEGs
+  get the phone's location from the moment they were taken. The originals on the card do not change.
 - **In the camera:** the **Location** mode sends the phone's location to the camera over Bluetooth until
   you switch modes, so RAW files get it too. The camera keeps one connection at a time, so photos do not
-  transfer meanwhile. This has not been tested on a Z5II yet.
+  transfer meanwhile. This works on a Z5II.
 
 ## Remote control
 
-**Remote**, on the switch at the top of the app, is a separate mode built on
-[libgphoto2](https://github.com/gphoto/libgphoto2). The camera only does one kind of
-connection at a time, so FTP transfer is off while it runs. Photos are saved to the
-camera's card and copied to the same folder on the phone; for RAW + JPEG only the JPEG is copied.
+**Remote**, on the switch at the top of the app, is built on
+[libgphoto2](https://github.com/gphoto/libgphoto2). It shares the camera connection with photo
+transfer, so switching between them needs nothing on the camera, unless you use FTP.
 
-Both modes share the same Wi-Fi settings. Tap the live view picture to focus on that spot.
+Tap the live view picture to focus on that spot.
 
-Turn **Live view** off to use the camera's own shutter button. The app then copies each new photo while
-the Remote screen is open. This is new and has not been tested on a Z5II yet.
+Live view disables the camera's own buttons. It stops when you turn it off or leave the screen, and
+photos keep transferring.
 
 Live view, tap to focus and the shutter work on a Z5II. On the camera, end any FTP
-connection, then turn on **Network menu > Connect to smart device > Wi-Fi connection**. If connecting fails, **Copy connection log** shows
+connection and turn on **Network menu > Connect to smart device > Wi-Fi connection**. If connecting fails, **Copy connection log** shows
 what the camera answered.
 
 ## Build

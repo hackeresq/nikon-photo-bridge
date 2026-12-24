@@ -14,7 +14,8 @@ class GPhotoException(message: String, val code: Int) : IOException(message) {
     }
 }
 
-data class CameraPhoto(val folder: String, val name: String) {
+/** [handle] is the camera's number for the file, or 0 when only its folder is known. */
+data class CameraPhoto(val folder: String, val name: String, val handle: Int = 0) {
     companion object {
         /**
          * Which files of one shot to copy to the phone. With RAW + JPEG that is the JPEG alone,
@@ -60,7 +61,19 @@ object GPhoto {
     fun waitForPhoto(timeoutMs: Int): CameraPhoto? =
         nativeWaitForPhoto(timeoutMs)?.let { (folder, name) -> CameraPhoto(folder, name) }
 
-    fun download(photo: CameraPhoto, target: File) = nativeDownload(photo.folder, photo.name, target.absolutePath)
+    /** The camera's numbers for everything on its cards. Also empty if the camera did not answer. */
+    fun listFiles(): IntArray = nativeListFiles()
+
+    /** Returns null for a folder. */
+    fun photo(handle: Int): CameraPhoto? =
+        nativeFileName(handle).takeIf { it.isNotEmpty() }?.let { CameraPhoto("", it, handle) }
+
+    fun download(photo: CameraPhoto, target: File) =
+        if (photo.handle != 0) {
+            nativeDownloadFile(photo.handle, target.absolutePath)
+        } else {
+            nativeDownload(photo.folder, photo.name, target.absolutePath)
+        }
 
     private external fun nativeConnect(address: String, settingsDir: String)
     private external fun nativeDisconnect()
@@ -71,5 +84,8 @@ object GPhoto {
     private external fun nativeCapture(): Array<String>
     private external fun nativeReleaseControls()
     private external fun nativeWaitForPhoto(timeoutMs: Int): Array<String>?
+    private external fun nativeListFiles(): IntArray
+    private external fun nativeFileName(handle: Int): String
+    private external fun nativeDownloadFile(handle: Int, target: String)
     private external fun nativeDownload(folder: String, name: String, target: String)
 }

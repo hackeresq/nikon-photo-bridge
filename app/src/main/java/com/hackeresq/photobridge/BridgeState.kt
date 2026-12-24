@@ -12,6 +12,10 @@ enum class WifiStatus { OFF, MANUAL, SEARCHING, RESTING, CONNECTED }
 
 data class UiState(
     val running: Boolean = false,
+    /** The app fetches photos over the camera's smart device connection, instead of FTP. */
+    val direct: Boolean = false,
+    /** Why the app could not connect to the camera directly. It keeps trying. */
+    val cameraProblem: String? = null,
     val wifi: WifiStatus = WifiStatus.OFF,
     val phoneIp: String? = null,
     val ftpPort: Int = 0,

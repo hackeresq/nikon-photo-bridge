@@ -26,7 +26,7 @@
     <string name="manage_wifi">Join the camera\'s Wi-Fi automatically</string>
     <string name="manage_wifi_help">Turn this off if the camera and phone share another network, such as home Wi-Fi.</string>
     <string name="last_photo">Last received photo</string>
-    <string name="remote_help">The camera only does one kind of connection at a time, so photos do not transfer over FTP while remote control is on. The volume buttons also take a photo.</string>
+    <string name="remote_help">Live view disables the camera\'s own buttons, and stops when you leave this screen. The volume buttons also take a photo.</string>
     <string name="hint_camera_address">Camera IP address</string>
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
@@ -92,6 +92,13 @@
     </string-array>
     <string-array name="setup_bodies">
         <item>Photos you take can appear on this phone seconds later, sent over the camera\'s own Wi-Fi. You only need to set this up once.\n\nHave your camera next to you, switched on. The menu names here are from the Nikon Z5II and may differ slightly on other cameras.</item>
+        <item>1. On the camera, open the Network menu, then Connect to smart device, then Wi-Fi connection, and turn it on.\n\n2. The camera shows a Wi-Fi name and key. Leave them on the screen and tap Next.</item>
+        <item>Choose the camera\'s network or type its name, then enter the key the camera shows.</item>
+        <item></item>
+        <item>The app now has what it needs. Leave the camera\'s Wi-Fi connection on.\n\nTap Done, then Start bridge. The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the gear icon.</item>
+    </string-array>
+    <string-array name="setup_bodies_ftp">
+        <item>Photos you take can appear on this phone seconds later, sent over the camera\'s own Wi-Fi. You only need to set this up once.\n\nHave your camera next to you, switched on. The menu names here are from the Nikon Z5II and may differ slightly on other cameras.</item>
         <item>1. On the camera, open the Network menu, then Connect to FTP server, then Network settings.\n\n2. Create a new profile and choose a direct connection, so the camera makes its own Wi-Fi network.\n\n3. The camera shows a Wi-Fi name and key. Leave them on the screen and tap Next.</item>
         <item>Choose the camera\'s network or type its name, then enter the key the camera shows.</item>
         <item>The camera uses this login to send photos to this phone. Make up a password. You will enter these on the camera at the end, and the app shows them to you again then.</item>
@@ -141,5 +148,17 @@
         <item>If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
         <item>Under Connect to smart device, check that the Bluetooth connection is on.</item>
         <item>Tap Share location with camera above.</item>
+    </string-array>
+    <string name="section_method">How photos get to this phone</string>
+    <string name="method_direct">Camera connection</string>
+    <string name="method_ftp">FTP</string>
+    <string name="method_direct_help">Uses Connect to smart device on the camera, the same connection as remote control. RAW files are only copied when there is no JPEG, and videos stay on the card.</string>
+    <string name="method_ftp_help">Uses Connect to FTP server on the camera, which needs a profile with the details below. Remote control needs a different connection, so switching to it means changing the camera\'s menu.</string>
+    <!-- The order must match Guide.firstPhotoStep. -->
+    <string-array name="first_photo_direct_steps">
+        <item>Tap Start bridge. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
+        <item>Keep the camera on, with Wi-Fi connection turned on under Connect to smart device, while the phone joins its Wi-Fi.</item>
+        <item>Wait while the app connects. If the camera asks to confirm, accept it on the camera.</item>
+        <item>Take a photo with the camera. It appears here as it arrives.</item>
     </string-array>
 </resources>

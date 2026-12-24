@@ -19,6 +19,7 @@
 #include <gphoto2/gphoto2-port-log.h>
 #include <gphoto2/gphoto2-setting.h>
 
+#include "camera_files.h"
 #include "camera_focus.h"
 
 #define FN(name) JNICALL Java_com_hackeresq_photobridge_remote_GPhoto_##name
@@ -300,6 +301,19 @@ change_setting (const char *name, const void *value)
 	return ret;
 }
 
+static int
+live_view_is_on (void)
+{
+	CameraWidget *widget = NULL;
+	int on = 1;
+
+	if (gp_camera_get_single_config (camera, "viewfinder", &widget, context) >= GP_OK)
+		gp_widget_get_value (widget, &on);
+	if (widget)
+		gp_widget_free (widget);
+	return on;
+}
+
 /* Ends live view and gives the camera's own buttons back, while staying connected. */
 JNIEXPORT void FN(nativeReleaseControls) (JNIEnv *env, jobject self)
 {
@@ -310,7 +324,7 @@ JNIEXPORT void FN(nativeReleaseControls) (JNIEnv *env, jobject self)
 	for (int attempt = 0; attempt < 10 && ret == GP_ERROR_CAMERA_BUSY; attempt++) {
 		if (attempt)
 			usleep (200 * 1000);
-		ret = change_setting ("viewfinder", &off);
+		ret = live_view_is_on () ? change_setting ("viewfinder", &off) : GP_OK;
 	}
 	if (ret >= GP_OK)
 		ret = change_setting ("controlmode", "0");
@@ -406,6 +420,56 @@ JNIEXPORT jobjectArray FN(nativeCapture) (JNIEnv *env, jobject self)
 	}
 	free (photos);
 	return result;
+}
+
+/* The camera's numbers for everything on its cards. */
+JNIEXPORT jintArray FN(nativeListFiles) (JNIEnv *env, jobject self)
+{
+	uint32_t *handles = NULL, count = 0;
+	jintArray result = NULL;
+	int ret = camera ? photobridge_list_files (camera, context, &handles, &count) : GP_ERROR_BAD_PARAMETERS;
+
+	if (ret < GP_OK) {
+		throw_error (env, "Could not list the photos", ret);
+	} else {
+		result = (*env)->NewIntArray (env, (jsize)count);
+		if (result && count)
+			(*env)->SetIntArrayRegion (env, result, 0, (jsize)count, (const jint *)handles);
+	}
+	free (handles);
+	return result;
+}
+
+JNIEXPORT jstring FN(nativeFileName) (JNIEnv *env, jobject self, jint handle)
+{
+	char name[256] = "";
+	int ret = camera
+		? photobridge_file_name (camera, context, (uint32_t)handle, name, sizeof (name))
+		: GP_ERROR_BAD_PARAMETERS;
+
+	if (ret < GP_OK) {
+		throw_error (env, "Could not look up a photo", ret);
+		return NULL;
+	}
+	return (*env)->NewStringUTF (env, name);
+}
+
+JNIEXPORT void FN(nativeDownloadFile) (JNIEnv *env, jobject self, jint handle, jstring jtarget)
+{
+	const char *target = (*env)->GetStringUTFChars (env, jtarget, NULL);
+	int fd, ret = GP_ERROR_IO;
+
+	if (!target)
+		return;
+	fd = open (target, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600);
+	(*env)->ReleaseStringUTFChars (env, jtarget, target);
+	if (fd >= 0) {
+		ret = camera ? photobridge_copy_file (camera, context, (uint32_t)handle, fd) : GP_ERROR_BAD_PARAMETERS;
+		if (close (fd) < 0 && ret >= GP_OK)
+			ret = GP_ERROR_IO;
+	}
+	if (ret < GP_OK)
+		throw_error (env, "Could not copy the photo", ret);
 }
 
 JNIEXPORT void FN(nativeDownload) (JNIEnv *env, jobject self, jstring jfolder, jstring jname, jstring jtarget)

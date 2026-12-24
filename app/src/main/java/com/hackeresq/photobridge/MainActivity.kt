@@ -73,9 +73,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMode(button: Int) {
         val toRemote = button == R.id.modeRemote
-        // The camera keeps one connection at a time. Its Wi-Fi for remote control can be turned on from here.
-        if (button != R.id.modeLocation) LocationShareService.stop(this, turnOnWifi = toRemote)
-        if (!toRemote) remote.disconnect()
+        // The camera keeps one connection at a time. All but FTP use the Wi-Fi that can be turned on from here.
+        if (button != R.id.modeLocation) {
+            LocationShareService.stop(this, turnOnWifi = toRemote || !Settings.load(this).useFtp)
+        }
         supportFragmentManager.commit {
             val screen = when (button) {
                 R.id.modeRemote -> RemoteFragment()

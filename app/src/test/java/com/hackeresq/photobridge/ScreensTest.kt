@@ -17,6 +17,7 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.ViewModelProvider
+import com.hackeresq.photobridge.remote.CameraControl
 import com.hackeresq.photobridge.remote.RemoteViewModel
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.textfield.TextInputLayout
@@ -63,7 +64,10 @@ class ScreensTest {
     }
 
     @After
-    fun reset() = ShadowDialog.reset()
+    fun reset() {
+        ShadowDialog.reset()
+        CameraControl.screenOpen = false
+    }
 
     @Test
     fun switchesBetweenModes() {
@@ -99,6 +103,7 @@ class ScreensTest {
 
     @Test
     fun showsInstructionsBeforeConnecting() {
+        Settings.save(context, Settings(useFtp = true))
         open()
         tap(on(R.id.startStop))
         val steps = dialog()!!.findViewById<TextView>(R.id.steps)!!.text
@@ -106,6 +111,49 @@ class ScreensTest {
         tap(dialog()!!.getButton(AlertDialog.BUTTON_NEGATIVE))
         assertNull(dialog())
         assertFalse(Settings.load(context).skipInstructions)
+
+        Settings.save(context, Settings())
+        tap(on(R.id.startStop))
+        assertTrue(dialog()!!.findViewById<TextView>(R.id.steps)!!.text.contains("Connect to smart device"))
+    }
+
+    @Test
+    fun asksForFtpDetailsOnlyWhenTheyAreUsed() {
+        val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        fun ftpShown() = page.get().findViewById<View>(R.id.ftpTitle).visibility == View.VISIBLE &&
+            page.get().findViewById<View>(R.id.ftpUser).isShown
+        assertFalse(ftpShown())
+        page.get().findViewById<MaterialButtonToggleGroup>(R.id.transferMethod).check(R.id.methodFtp)
+        idle()
+        assertTrue(ftpShown())
+        page.pause()
+        assertTrue(Settings.load(context).useFtp)
+
+        val ready = Settings(ssid = "Z5_2_1234", wifiKey = "12345678")
+        assertNull(ready.transferProblem())
+        assertNotNull(ready.copy(useFtp = true).transferProblem())
+    }
+
+    @Test
+    fun setsUpFtpWhenThatIsChosen() {
+        Settings.save(context, Settings(useFtp = true, ssid = "Z5_2_1234", wifiKey = "12345678"))
+        val setup = Robolectric.buildActivity(SetupActivity::class.java).setup()
+        repeat(3) { tap(setup.get().findViewById(R.id.next)) }
+        assertEquals("FTP details", setup.get().findViewById<TextView>(R.id.title).text.toString())
+        setup.get().findViewById<EditText>(R.id.ftpPassword).setText("secret")
+        repeat(2) { tap(setup.get().findViewById(R.id.next)) }
+        assertTrue(setup.get().isFinishing)
+        assertNull(Settings.load(context).transferProblem())
+    }
+
+    @Test
+    fun showsLiveViewOnlyWhileRemoteIsOpen() {
+        open()
+        assertFalse(CameraControl.wantsLiveView)
+        choose(R.id.modeRemote)
+        assertTrue(CameraControl.wantsLiveView)
+        choose(R.id.modeTransfer)
+        assertFalse(CameraControl.wantsLiveView)
     }
 
     @Test
@@ -177,9 +225,7 @@ class ScreensTest {
         type(R.id.ssid, "Z5_2_1234")
         type(R.id.wifiKey, "12345678")
         next()
-        assertEquals("FTP details", title())
-        type(R.id.ftpPassword, "secret")
-        next()
+        assertEquals("Almost done", title())
         next()
 
         assertTrue(setup.get().isFinishing)
@@ -222,7 +268,7 @@ class ScreensTest {
 
     @Test
     fun keepsTheLastSetupStepsOnScreenUntilAPhotoArrives() {
-        val ready = Settings(ssid = "Z5_2_1234", wifiKey = "12345678", ftpPassword = "secret", setupDone = true)
+        val ready = Settings(ssid = "Z5_2_1234", wifiKey = "12345678", ftpPassword = "secret", setupDone = true, useFtp = true)
         Settings.save(context, ready.copy(awaitingFirstPhoto = true))
         BridgeState.update { UiState() }
         open()

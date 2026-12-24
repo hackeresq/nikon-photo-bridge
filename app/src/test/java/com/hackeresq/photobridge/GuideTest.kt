@@ -24,6 +24,14 @@ class GuideTest {
     }
 
     @Test
+    fun followsTheDirectConnection() {
+        val searching = UiState(running = true, direct = true, wifi = WifiStatus.SEARCHING)
+        assertEquals(3, Guide.transferStep(searching))
+        assertEquals(4, Guide.transferStep(searching.copy(wifi = WifiStatus.CONNECTED)))
+        assertNull(Guide.transferStep(searching.copy(wifi = WifiStatus.CONNECTED, cameraConnected = true)))
+    }
+
+    @Test
     fun followsTheFtpConnection() {
         val searching = UiState(running = true, wifi = WifiStatus.SEARCHING)
         assertNull(Guide.transferStep(searching.copy(running = false)))

@@ -1,0 +1,223 @@
+package com.hackeresq.photobridge.remote
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.SystemClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * One connection to the camera. Copies every photo it takes, and shows live view while
+ * [CameraControl] asks for it. [newPhotos] and [catchUp] outlive it, so that the next
+ * connection continues where this one ended.
+ */
+class CameraSession(
+    private val context: Context,
+    private val address: String,
+    private val network: Network?,
+    private val newPhotos: NewPhotos,
+    private val catchUp: CatchUp,
+    private val host: Host,
+) {
+    /** Called on the camera thread. */
+    interface Host {
+        fun onConnected()
+        fun onCopyStarted(file: File)
+        /** Saves [file] to the gallery, or throws. */
+        fun onCopied(file: File)
+        fun onCopyFailed(file: File, reason: String?)
+    }
+
+    private val control = CameraControl
+    /** Whether the phone has taken over the camera, which disables the camera's own buttons. */
+    private var inControl = false
+
+    /** Runs until it is cancelled or the connection fails, then throws a [GPhotoException]. */
+    suspend fun run() = withContext(cameraThread) {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        // libgphoto2 opens its own sockets, which would otherwise use mobile data or home Wi-Fi.
+        if (network != null) connectivity.bindProcessToNetwork(network)
+        try {
+            connect()
+            host.onConnected()
+            copyMissedPhotos()
+            while (isActive) {
+                val live = control.wantsLiveView
+                control.update { it.copy(liveView = live, connectLog = null) }
+                control.setPhase(RemotePhase.LIVE) { null }
+                if (live) runLiveView() else watchForPhotos()
+            }
+        } finally {
+            GPhoto.disconnect()
+            control.clearPicture()
+            if (network != null) connectivity.bindProcessToNetwork(null)
+        }
+    }
+
+    private suspend fun connect() {
+        try {
+            openCamera()
+        } catch (e: GPhotoException) {
+            var log = GPhoto.connectLog()
+            var problem = e
+            if (e.isNetworkError) {
+                val check = PortCheck.run(address)
+                log += "\nPort ${PortCheck.PTP_IP_PORT} on $address: ${check.detail}"
+                if (check.advice != null) problem = GPhotoException(check.advice, e.code)
+            }
+            control.update { it.copy(connectLog = log) }
+            throw problem
+        }
+    }
+
+    private suspend fun openCamera() {
+        var attempt = 1
+        while (true) {
+            try {
+                return GPhoto.connect(address, context.filesDir)
+            } catch (e: GPhotoException) {
+                // Just after its Wi-Fi comes up the camera may not be listening yet.
+                if (!e.isNetworkError || attempt++ == CONNECT_ATTEMPTS) throw e
+                delay(1_000)
+            }
+        }
+    }
+
+    /** Fetches what was taken while the phone was away. */
+    private fun CoroutineScope.copyMissedPhotos() {
+        val files = GPhoto.listFiles()
+        for (handle in catchUp.missed(files)) {
+            if (!isActive) return
+            val photo = GPhoto.photo(handle) ?: continue
+            newPhotos.added(photo, SystemClock.elapsedRealtime())?.let(::copy)
+        }
+        catchUp.settle(files)
+    }
+
+    /** Leaves the camera to its own buttons and copies each photo they take. */
+    private suspend fun CoroutineScope.watchForPhotos() {
+        control.clearPicture()
+        var failures = 0
+        while (isActive && !control.wantsLiveView) {
+            if (inControl) {
+                GPhoto.releaseControls()
+                inControl = false
+            }
+            if (control.shutterPressed.getAndSet(false)) {
+                shoot()
+                continue
+            }
+            try {
+                copyNewPhotos()
+                failures = 0
+            } catch (e: GPhotoException) {
+                if (++failures >= allowedFailures(e)) throw e
+                delay(100)
+            }
+        }
+    }
+
+    private fun copyNewPhotos() {
+        val added = GPhoto.waitForPhoto(if (control.screenOpen) SHORT_WAIT_MS else LONG_WAIT_MS)
+        val now = SystemClock.elapsedRealtime()
+        added?.let { newPhotos.added(it, now) }?.let(::copy)
+        newPhotos.rawsToCopy(now).forEach(::copy)
+    }
+
+    private suspend fun CoroutineScope.runLiveView() {
+        inControl = true
+        var failures = 0
+        while (isActive && control.wantsLiveView) {
+            control.pendingFocus.getAndSet(null)?.let(::focusAt)
+            if (control.shutterPressed.getAndSet(false)) shoot()
+            try {
+                val jpeg = GPhoto.preview()
+                failures = 0
+                BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.let { control.frame.value = it }
+            } catch (e: GPhotoException) {
+                if (++failures >= allowedFailures(e)) throw e
+                delay(100)
+            }
+        }
+    }
+
+    // A network failure has already waited a few seconds; other errors return at once.
+    private fun allowedFailures(e: GPhotoException) = if (e.isNetworkError) MAX_NETWORK_FAILURES else MAX_FAILURES
+
+    private fun focusAt(tap: FocusTap) {
+        val problem = try {
+            GPhoto.focusAt(tap.x.toDouble(), tap.y.toDouble())
+            null
+        } catch (e: GPhotoException) {
+            e.message
+        }
+        val result = if (problem == null) FocusTap.Result.FOCUSED else FocusTap.Result.FAILED
+        // Leave the marker alone if the user has tapped somewhere else in the meantime.
+        control.focus.compareAndSet(tap, tap.copy(result = result))
+        control.update { it.copy(message = problem ?: "Focused", connectLog = problem) }
+    }
+
+    private fun shoot() {
+        control.setPhase(RemotePhase.TAKING_PHOTO)
+        inControl = true
+        val focusProblem = if (control.focusFirst) focusBeforePhoto() else null
+        try {
+            val shot = GPhoto.capture()
+            val copied = CameraPhoto.toCopy(shot).filter(::copy)
+            if (copied.isNotEmpty()) {
+                shot.forEach(newPhotos::copied)
+                val saved = "Saved " + copied.joinToString { it.name }
+                control.setPhase(RemotePhase.LIVE) { listOfNotNull(saved, focusProblem).joinToString(". ") }
+            }
+        } catch (e: GPhotoException) {
+            control.setPhase(RemotePhase.LIVE) { e.message }
+        }
+    }
+
+    /** Returns a note for the user if the camera could not focus. The photo is taken anyway. */
+    private fun focusBeforePhoto(): String? = try {
+        GPhoto.autofocus()
+        null
+    } catch (e: GPhotoException) {
+        e.message
+    }
+
+    /** Returns whether it worked. A lost connection is thrown, as the photo can be fetched after it is back. */
+    private fun copy(photo: CameraPhoto): Boolean {
+        control.setPhase(RemotePhase.COPYING)
+        val file = File(context.cacheDir, File(photo.name).name)
+        host.onCopyStarted(file)
+        try {
+            GPhoto.download(photo, file)
+            host.onCopied(file)
+            newPhotos.copied(photo)
+            control.setPhase(RemotePhase.LIVE) { "Saved ${photo.name}" }
+            return true
+        } catch (e: Exception) {
+            host.onCopyFailed(file, e.message)
+            control.setPhase(RemotePhase.LIVE) { "${photo.name} was not copied: ${e.message}" }
+            if (e is GPhotoException && e.isNetworkError) throw e
+            return false
+        } finally {
+            file.delete()
+        }
+    }
+
+    private companion object {
+        const val CONNECT_ATTEMPTS = 3
+        const val MAX_FAILURES = 10
+        const val MAX_NETWORK_FAILURES = 2
+        const val SHORT_WAIT_MS = 300
+        const val LONG_WAIT_MS = 1_000
+
+        // Shared by every session, as libgphoto2 is only ever used from one thread.
+        val cameraThread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    }
+}

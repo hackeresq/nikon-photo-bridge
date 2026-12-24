@@ -68,5 +68,5 @@ add_library(gp_ptp2 SHARED
     ${GP}/camlibs/ptp2/usb.c)
 target_link_libraries(gp_ptp2 PRIVATE gphoto2)
 
-add_library(photobridge SHARED camera_jni.c camera_focus.c)
+add_library(photobridge SHARED camera_jni.c camera_files.c camera_focus.c)
 target_link_libraries(photobridge PRIVATE gphoto2 gp_ptp2 log)

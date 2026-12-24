@@ -13,25 +13,20 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.databinding.FragmentTransferBinding
-import com.hackeresq.photobridge.remote.RemotePhase
-import com.hackeresq.photobridge.remote.RemoteViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Photo transfer: switches the FTP bridge on and off and shows what it is doing. */
+/** Photo transfer: switches the bridge on and off and shows what it is doing. */
 class TransferFragment : Fragment(R.layout.fragment_transfer) {
     private lateinit var binding: FragmentTransferBinding
-    private val remote: RemoteViewModel by activityViewModels()
     private var shownUri: Uri? = null
     private var showingPartial = false
 
@@ -50,7 +45,8 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
             } else if (Settings.load(requireContext()).awaitingFirstPhoto) {
                 start() // the steps are already on this screen
             } else {
-                InstructionsDialog.showOrContinue(this, R.array.transfer_steps)
+                val useFtp = Settings.load(requireContext()).useFtp
+                InstructionsDialog.showOrContinue(this, if (useFtp) R.array.transfer_steps else R.array.remote_steps)
             }
         }
 
@@ -93,11 +89,7 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
     }
 
     private fun startBridge() {
-        lifecycleScope.launch {
-            // Remote control may still be letting go of the camera's Wi-Fi.
-            remote.state.first { it.phase == RemotePhase.OFF }
-            context?.let(BridgeService::start)
-        }
+        context?.let { BridgeService.start(it) }
     }
 
     private fun render(state: UiState) = with(binding) {
@@ -115,20 +107,27 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
             !state.running -> "-"
             state.uploading != null -> "sending ${state.uploading.name}"
             state.cameraConnected -> "connected"
+            state.cameraProblem != null -> "not connected. ${state.cameraProblem.removeSuffix(".")}. Trying again."
             else -> "not connected"
         }
         statusCount.text = "Received this session: ${state.received}"
 
         val settings = Settings.load(requireContext())
         val firstTime = settings.awaitingFirstPhoto
-        val steps = if (firstTime) R.array.first_photo_steps else R.array.transfer_steps
+        val direct = if (state.running) state.direct else !settings.useFtp
+        val steps = when {
+            firstTime && direct -> R.array.first_photo_direct_steps
+            firstTime -> R.array.first_photo_steps
+            direct -> R.array.remote_steps
+            else -> R.array.transfer_steps
+        }
         val step = if (firstTime) Guide.firstPhotoStep(state) else Guide.transferStep(state)
         guide.visibility = if (step == null) View.GONE else View.VISIBLE
         if (step != null) guide.text = Guide.format(resources.getStringArray(steps).toList(), step)
 
         // Once photos arrive the camera is clearly set up, so its details are only in the way.
         val photosArriving = state.uploading != null || state.received > 0
-        cameraCard.visibility = if (state.running && !photosArriving) View.VISIBLE else View.GONE
+        cameraCard.visibility = if (state.running && !direct && !photosArriving) View.VISIBLE else View.GONE
         cameraAddress.text = "Server address: ${state.phoneIp ?: "(shown once Wi-Fi is joined)"}"
         cameraPort.text = "Port: ${state.ftpPort}"
         cameraLogin.text = "Server type: FTP   Username: ${state.ftpUser}"

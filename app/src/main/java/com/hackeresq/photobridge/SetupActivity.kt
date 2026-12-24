@@ -15,6 +15,8 @@ class SetupActivity : AppCompatActivity() {
     private val wifiFields = WifiFields(this)
     private lateinit var ftpFields: FtpFields
     private var step = Step.WELCOME
+    private val useFtp by lazy { Settings.load(this).useFtp }
+    private val steps by lazy { if (useFtp) Step.entries else Step.entries - Step.FTP }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -72,11 +74,11 @@ class SetupActivity : AppCompatActivity() {
             return
         }
         Settings.save(this, entered)
-        if (step == Step.FINISH) leave(finished = true) else moveTo(Step.entries[step.ordinal + 1])
+        if (step == Step.FINISH) leave(finished = true) else moveTo(steps[steps.indexOf(step) + 1])
     }
 
     private fun goBack() {
-        if (step == Step.WELCOME) leave(finished = false) else moveTo(Step.entries[step.ordinal - 1])
+        if (step == Step.WELCOME) leave(finished = false) else moveTo(steps[steps.indexOf(step) - 1])
     }
 
     /** Finished or skipped: either way, do not start it by itself again. */
@@ -94,9 +96,9 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun showStep() {
-        binding.progress.text = getString(R.string.setup_progress, step.ordinal + 1, Step.entries.size)
+        binding.progress.text = getString(R.string.setup_progress, steps.indexOf(step) + 1, steps.size)
         binding.title.text = resources.getStringArray(R.array.setup_titles)[step.ordinal]
-        binding.body.text = resources.getStringArray(R.array.setup_bodies)[step.ordinal]
+        binding.body.text = resources.getStringArray(if (useFtp) R.array.setup_bodies_ftp else R.array.setup_bodies)[step.ordinal]
         binding.wifi.root.visibility = if (step == Step.WIFI) View.VISIBLE else View.GONE
         binding.ftp.root.visibility = if (step == Step.FTP) View.VISIBLE else View.GONE
         binding.problem.visibility = View.GONE

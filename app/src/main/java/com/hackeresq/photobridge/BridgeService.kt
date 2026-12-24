@@ -1,5 +1,6 @@
 package com.hackeresq.photobridge
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -20,20 +21,33 @@ import com.hackeresq.photobridge.ftp.FtpReceiver
 import com.hackeresq.photobridge.location.ExifLocation
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.location.LocationTracker
+import com.hackeresq.photobridge.remote.CameraControl
+import com.hackeresq.photobridge.remote.CameraSession
+import com.hackeresq.photobridge.remote.CatchUp
+import com.hackeresq.photobridge.remote.GPhotoException
+import com.hackeresq.photobridge.remote.NewPhotos
+import com.hackeresq.photobridge.remote.RemotePhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/** Runs the FTP receiver and the camera Wi-Fi link while the bridge is switched on. */
+/**
+ * Keeps the camera's Wi-Fi joined while the bridge is switched on, and gets photos over it: either by
+ * connecting to the camera, which remote control also uses, or by receiving what it sends over FTP.
+ */
 class BridgeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
@@ -45,6 +59,13 @@ class BridgeService : Service() {
     private var started = false
     private var tracker: LocationTracker? = null
     private var locationAllowed = false
+    private var observers: Job? = null
+
+    // Only for the direct connection.
+    private var camera: Job? = null
+    private var cameraNetwork: Network? = null
+    private val newPhotos = NewPhotos()
+    private val catchUp = CatchUp()
 
     private val stagingDir: File by lazy { File(getExternalFilesDir(null) ?: filesDir, "incoming") }
 
@@ -56,6 +77,10 @@ class BridgeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        val current = BridgeState.state.value.direct
+        val direct = intent?.takeIf { it.hasExtra(EXTRA_DIRECT) }?.getBooleanExtra(EXTRA_DIRECT, true)
+            ?: if (started) current else !Settings.load(this).useFtp
+        if (started && direct != current) shutDown()
         if (started) {
             link?.wakeUp()
             // Started from the tile, Android only allows location once the app has been opened.
@@ -64,7 +89,7 @@ class BridgeService : Service() {
                 followLocation(BridgeState.state.value.wifi)
             }
         } else {
-            startUp()
+            startUp(direct)
         }
         return START_STICKY
     }
@@ -98,9 +123,10 @@ class BridgeService : Service() {
         if (!locationAllowed || !started || wifi == WifiStatus.RESTING) tracker?.pause() else tracker?.follow()
     }
 
-    private fun startUp() {
+    private fun startUp(direct: Boolean) {
         val settings = Settings.load(this)
-        LocationShareService.stop(this) // the camera keeps one connection at a time
+        // The camera keeps one connection at a time.
+        LocationShareService.stop(this, turnOnWifi = direct)
         locationAllowed = false
         tracker = if (settings.tagLocation) LocationTracker(this) else null
         createChannel()
@@ -122,8 +148,9 @@ class BridgeService : Service() {
         BridgeState.update {
             UiState(
                 running = true,
+                direct = direct,
                 wifi = if (settings.manageWifi) WifiStatus.SEARCHING else WifiStatus.MANUAL,
-                phoneIp = if (settings.manageWifi) null else currentWifiIp(),
+                phoneIp = if (settings.manageWifi || direct) null else currentWifiIp(),
                 ftpPort = settings.ftpPort,
                 ftpUser = settings.ftpUser,
                 received = 0,
@@ -132,6 +159,13 @@ class BridgeService : Service() {
         }
         BridgeState.log("Bridge started")
 
+        val watching = scope.launch { observe() }
+        observers = watching
+        if (!direct) startFtp(settings)
+        scope.launch(watching) { joinCamera(settings, direct) }
+    }
+
+    private fun startFtp(settings: Settings) {
         val ftp = FtpReceiver(
             port = settings.ftpPort,
             username = settings.ftpUser,
@@ -152,8 +186,13 @@ class BridgeService : Service() {
                 problems.show(getString(R.string.problem_receiver))
             }
         }
+    }
 
+    private suspend fun joinCamera(settings: Settings, direct: Boolean) {
+        // An earlier connection may still be letting go of the camera's Wi-Fi.
+        CameraControl.state.first { it.phase != RemotePhase.DISCONNECTING }
         if (settings.manageWifi) {
+            if (direct) CameraControl.begin(RemotePhase.JOINING_WIFI)
             link = CameraLink(
                 context = this,
                 ssid = settings.ssid,
@@ -162,10 +201,14 @@ class BridgeService : Service() {
                 listener = linkListener,
                 restAfterMs = REST_AFTER_MS,
             ).also { it.start() }
+        } else if (direct) {
+            connectCamera(settings.cameraAddress, network = null)
         }
+    }
 
-        scope.launch { BridgeState.state.map { it.wifi }.distinctUntilChanged().collect(::followLocation) }
-        scope.launch {
+    private suspend fun observe(): Unit = coroutineScope {
+        launch { BridgeState.state.map { it.wifi }.distinctUntilChanged().collect(::followLocation) }
+        launch {
             BridgeState.state
                 .map { Triple(it.wifi, it.cameraConnected, it.received) }
                 .distinctUntilChanged()
@@ -178,19 +221,97 @@ class BridgeService : Service() {
         }
     }
 
+    /** Stays connected to the camera until [camera] is cancelled. Main thread only. */
+    private fun connectCamera(address: String, network: Network?) {
+        if (!started || (camera?.isActive == true && cameraNetwork == network)) return
+        val previous = camera
+        previous?.cancel()
+        cameraNetwork = network
+        camera = scope.launch {
+            previous?.join()
+            var wait = FIRST_RECONNECT_MS
+            while (true) {
+                CameraControl.begin(RemotePhase.CONNECTING)
+                CameraControl.update { it.copy(message = BridgeState.state.value.cameraProblem) }
+                try {
+                    CameraSession(this@BridgeService, address, network, newPhotos, catchUp, cameraEvents).run()
+                } catch (e: GPhotoException) {
+                    if (BridgeState.state.value.cameraConnected) wait = FIRST_RECONNECT_MS
+                    BridgeState.log(e.message ?: "The connection to the camera failed")
+                    BridgeState.update { it.copy(cameraProblem = e.message) }
+                    CameraControl.setPhase(RemotePhase.CONNECTING) { e.message }
+                } finally {
+                    releaseWakeLock()
+                    BridgeState.update { it.copy(cameraConnected = false, uploading = null) }
+                }
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(MAX_RECONNECT_MS)
+            }
+        }
+    }
+
+    /** The camera's Wi-Fi is gone, so there is nothing to reconnect to until it is back. */
+    private fun dropCamera(phase: RemotePhase) {
+        if (!started || !BridgeState.state.value.direct) return
+        camera?.cancel()
+        cameraNetwork = null
+        CameraControl.setPhase(phase) { null }
+    }
+
+    private val cameraEvents = object : CameraSession.Host {
+        @SuppressLint("WakelockTimeout") // Held while connected, because the app has to ask for new photos.
+        override fun onConnected() {
+            wakeLock?.acquire()
+            BridgeState.log("Connected to the camera")
+            BridgeState.update { it.copy(cameraConnected = true, cameraProblem = null) }
+        }
+
+        override fun onCopyStarted(file: File) {
+            BridgeState.update { it.copy(uploading = file, uploadedBytes = 0) }
+            scope.launch { followUpload(file) }
+            scope.launch { tracker?.refine() }
+        }
+
+        override fun onCopied(file: File) {
+            if (!store(file)) throw IOException("this app cannot save this type of file")
+        }
+
+        override fun onCopyFailed(file: File, reason: String?) {
+            BridgeState.log("Could not copy ${file.name}: $reason")
+            problems.photoFailed(file.name)
+            BridgeState.update { it.finished(file) }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+    }
+
     private fun shutDown() {
         if (!started) return
         started = false
+        observers?.cancel()
         tracker?.pause()
-        link?.stop()
+        val lastLink = link
         link = null
+        val session = camera
+        camera = null
+        cameraNetwork = null
+        if (BridgeState.state.value.direct) CameraControl.setPhase(RemotePhase.DISCONNECTING)
+        // The session closes the camera on its way out, and only then may the Wi-Fi go.
+        val letGo = {
+            lastLink?.stop()
+            CameraControl.closed()
+        }
+        if (session == null) letGo() else session.invokeOnCompletion { letGo() }
+        session?.cancel()
         val ftp = receiver
         receiver = null
         worker.execute {
             runCatching { ftp?.stop() }
             stagingDir.listFiles()?.forEach { it.deleteRecursively() }
         }
-        wakeLock?.let { if (it.isHeld) it.release() }
+        releaseWakeLock()
         wakeLock = null
         BridgeState.log("Bridge stopped")
         BridgeState.update {
@@ -201,6 +322,7 @@ class BridgeService : Service() {
                 cameraConnected = false,
                 uploading = null,
                 serverError = null,
+                cameraProblem = null,
             )
         }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -213,10 +335,13 @@ class BridgeService : Service() {
 
         override fun onJoined(network: Network, properties: LinkProperties) {
             BridgeState.update { it.copy(wifi = WifiStatus.CONNECTED, phoneIp = properties.phoneIp) }
+            val address = properties.hostIp ?: return // still waiting for an address
+            if (BridgeState.state.value.direct) scope.launch { connectCamera(address, network) }
         }
 
         override fun onLeft() {
             BridgeState.update { it.copy(wifi = WifiStatus.SEARCHING, phoneIp = null) }
+            scope.launch { dropCamera(RemotePhase.JOINING_WIFI) }
         }
 
         override fun onResting() {
@@ -284,18 +409,22 @@ class BridgeService : Service() {
         return photo.with(fix).also { if (it == null) BridgeState.log("${file.name} has no room for a location") }
     }
 
+    /** Puts a complete photo in the gallery. Returns false for files the gallery does not hold. */
+    private fun store(file: File): Boolean {
+        val uri = gallery.finish(file, locationFor(file)) ?: return false
+        val settings = Settings.load(this)
+        if (settings.awaitingFirstPhoto) Settings.save(this, settings.copy(awaitingFirstPhoto = false))
+        problems.photoArrived(file.name)
+        BridgeState.log("Saved ${file.name} (${file.length() / 1024} KB)")
+        BridgeState.update {
+            it.finished(file).copy(received = it.received + 1, lastName = file.name, lastUri = uri)
+        }
+        return true
+    }
+
     private fun finishFile(file: File) {
         try {
-            val uri = gallery.finish(file, locationFor(file))
-            if (uri != null) {
-                val settings = Settings.load(this)
-                if (settings.awaitingFirstPhoto) Settings.save(this, settings.copy(awaitingFirstPhoto = false))
-                problems.photoArrived(file.name)
-                BridgeState.log("Saved ${file.name} (${file.length() / 1024} KB)")
-                BridgeState.update {
-                    it.finished(file).copy(received = it.received + 1, lastName = file.name, lastUri = uri)
-                }
-            }
+            store(file)
         } catch (e: Exception) {
             BridgeState.log("Could not save ${file.name}: ${e.message}")
             problems.photoFailed(file.name)
@@ -306,7 +435,7 @@ class BridgeService : Service() {
             stagingDir.walkBottomUp()
                 .filter { it.isFile && it != file && it.lastModified() < cutoff }
                 .forEach { it.delete() }
-            if (BridgeState.state.value.uploading == null) wakeLock?.let { if (it.isHeld) it.release() }
+            if (BridgeState.state.value.uploading == null) releaseWakeLock()
         }
     }
 
@@ -363,13 +492,19 @@ class BridgeService : Service() {
         private const val CHANNEL_ID = "bridge"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.hackeresq.photobridge.STOP"
+        private const val EXTRA_DIRECT = "direct"
+        private const val FIRST_RECONNECT_MS = 2_000L
+        private const val MAX_RECONNECT_MS = 30_000L
         private const val REST_AFTER_MS = 15 * 60_000L
         private const val TRANSFER_WAKE_MS = 120_000L
         private const val PROGRESS_INTERVAL_MS = 150L
         private const val STAGING_KEEP_MS = 120_000L
 
-        fun start(context: Context) {
-            context.startForegroundService(Intent(context, BridgeService::class.java))
+        /** [direct] overrides the way of transferring photos that is chosen in settings. */
+        fun start(context: Context, direct: Boolean? = null) {
+            val intent = Intent(context, BridgeService::class.java)
+            if (direct != null) intent.putExtra(EXTRA_DIRECT, direct)
+            context.startForegroundService(intent)
         }
 
         fun stop(context: Context) {

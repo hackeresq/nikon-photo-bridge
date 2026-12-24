@@ -11,10 +11,12 @@ data class Settings(
     val bssid: String? = null,
     /** Channel the camera was last seen on, in MHz. 0 when unknown. */
     val frequency: Int = 0,
+    /** Receive photos over FTP instead of fetching them from the camera. */
+    val useFtp: Boolean = false,
     val ftpUser: String = "NIKON",
     val ftpPassword: String = "",
     val ftpPort: Int = 12345,
-    /** Remote mode only: the camera's address when the app does not manage Wi-Fi. */
+    /** Not needed for FTP: the camera's address when the app does not manage Wi-Fi. */
     val cameraAddress: String = "",
     /** One of [STORAGE_BASES], the shared folders Android lets apps save photos in. */
     val storageBase: String = DCIM,
@@ -24,7 +26,7 @@ data class Settings(
     val setupDone: Boolean = false,
     /** Setup was finished but no photo has arrived since, so the camera may still need setting up. */
     val awaitingFirstPhoto: Boolean = false,
-    /** Add the phone's location to JPEGs that arrive over FTP. */
+    /** Add the phone's location to received JPEGs. */
     val tagLocation: Boolean = false,
 ) {
     /** The folder photos are saved in, relative to the phone's shared storage. */
@@ -33,7 +35,7 @@ data class Settings(
     /** True on a fresh install. Phones set up before the guide existed do not need it. */
     val needsSetup: Boolean get() = !setupDone && ssid.isBlank() && ftpPassword.isBlank()
 
-    fun transferProblem(): String? = ftpProblem() ?: wifiProblem()
+    fun transferProblem(): String? = if (useFtp) ftpProblem() ?: wifiProblem() else remoteProblem()
 
     fun ftpProblem(): String? = when {
         ftpUser.isBlank() -> "Enter an FTP username"
@@ -81,6 +83,7 @@ data class Settings(
                 wpa3 = p.getBoolean("wpa3", d.wpa3),
                 bssid = p.getString("bssid", null),
                 frequency = p.getInt("frequency", 0),
+                useFtp = p.getBoolean("useFtp", d.useFtp),
                 ftpUser = p.getString("ftpUser", d.ftpUser)!!,
                 ftpPassword = p.getString("ftpPassword", d.ftpPassword)!!,
                 ftpPort = p.getInt("ftpPort", d.ftpPort),
@@ -102,6 +105,7 @@ data class Settings(
                 putBoolean("wpa3", s.wpa3)
                 putString("bssid", s.bssid)
                 putInt("frequency", s.frequency)
+                putBoolean("useFtp", s.useFtp)
                 putString("ftpUser", s.ftpUser)
                 putString("ftpPassword", s.ftpPassword)
                 putInt("ftpPort", s.ftpPort)

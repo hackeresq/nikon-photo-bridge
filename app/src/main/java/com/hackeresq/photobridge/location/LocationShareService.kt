@@ -17,6 +17,8 @@ import com.hackeresq.photobridge.BridgeService
 import com.hackeresq.photobridge.BridgeState
 import com.hackeresq.photobridge.MainActivity
 import com.hackeresq.photobridge.R
+import com.hackeresq.photobridge.remote.CameraControl
+import com.hackeresq.photobridge.remote.RemotePhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,6 +122,7 @@ class LocationShareService : Service() {
                 previous?.join() // it may still be waiting for the camera's Wi-Fi
                 if (BridgeState.state.value.running) BridgeService.stop(this@LocationShareService)
                 BridgeState.state.first { !it.running }
+                CameraControl.state.first { it.phase == RemotePhase.OFF }
                 share()
             } catch (e: CameraRefused) {
                 problem = e.message
