@@ -3,9 +3,6 @@
 A small Android app that receives photos from a Nikon Z5II as they are taken,
 using the camera's built-in FTP upload. It replaces SnapBridge for photo transfer.
 
-Photo Bridge is an independent project. It is not affiliated with, endorsed by or
-sponsored by Nikon. Nikon and SnapBridge are trademarks of their owner.
-
 ## How it works
 
 - The camera hosts its own Wi-Fi network (access point mode) and uploads each new
@@ -14,7 +11,7 @@ sponsored by Nikon. Nikon and SnapBridge are trademarks of their owner.
   normal internet connection, and rejoins when the camera wakes from sleep. After 15
   minutes without the camera it only checks when the screen turns on and about every ten
   minutes, to save battery.
-- A built-in FTP receiver writes the files straight to `DCIM/Nikon` (changeable in settings) as they arrive. An
+- A built-in FTP receiver writes the files straight to `DCIM/Nikon` (configurable in settings) as they arrive. An
   interrupted upload can leave an incomplete photo there. If the camera sends it again
   while the bridge is still on, the incomplete one is replaced.
 
@@ -100,3 +97,5 @@ which builds on [furble](https://github.com/gkoh/furble).
 libgphoto2 is LGPL 2.1 and is built from unmodified source as separate shared libraries.
 All third-party licenses are in `app/src/main/assets/licenses.txt` and in the app under
 **Open source licenses**.
+
+Photo Bridge is not affiliated with, endorsed by or sponsored by Nikon. Nikon and SnapBridge are trademarks of their owner.
