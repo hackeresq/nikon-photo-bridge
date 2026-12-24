@@ -8,7 +8,7 @@ import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-enum class WifiStatus { OFF, MANUAL, SEARCHING, CONNECTED }
+enum class WifiStatus { OFF, MANUAL, SEARCHING, RESTING, CONNECTED }
 
 data class UiState(
     val running: Boolean = false,

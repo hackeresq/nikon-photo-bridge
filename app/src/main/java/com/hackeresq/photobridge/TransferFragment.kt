@@ -1,6 +1,7 @@
 package com.hackeresq.photobridge
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
@@ -8,6 +9,7 @@ import android.os.Bundle
 import android.text.format.Formatter
 import android.util.Size
 import android.view.View
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
@@ -52,11 +54,29 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
             }
         }
 
+        binding.lastImage.setOnClickListener { withLastPhoto(PhotoActions::open) }
+        binding.share.setOnClickListener { withLastPhoto(PhotoActions::share) }
+
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { BridgeState.state.collect(::render) }
                 launch { showIncomingPhoto() }
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Someone looking at the app is probably about to use the camera.
+        if (BridgeState.state.value.wifi == WifiStatus.RESTING) BridgeService.start(requireContext())
+    }
+
+    private fun withLastPhoto(action: (Context, Uri) -> Boolean) {
+        val state = BridgeState.state.value
+        val uri = state.lastUri
+        if (uri == null || state.uploading != null) return // the picture shown is still arriving
+        if (!action(requireContext(), uri)) {
+            Toast.makeText(requireContext(), R.string.no_photo_app, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -86,6 +106,7 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
             WifiStatus.OFF -> "bridge is off"
             WifiStatus.MANUAL -> "not managed by the app"
             WifiStatus.SEARCHING -> "looking for the camera's network"
+            WifiStatus.RESTING -> "camera away, checking now and then"
             WifiStatus.CONNECTED -> "joined the camera's network"
         }
         statusCamera.text = "Camera: " + when {
@@ -114,6 +135,7 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
         cameraPassword.visibility = if (firstTime) View.VISIBLE else View.GONE
 
         lastCard.visibility = if (state.lastUri != null || state.uploading != null) View.VISIBLE else View.GONE
+        share.visibility = if (state.lastUri != null && state.uploading == null) View.VISIBLE else View.GONE
         lastTitle.setText(if (state.uploading != null) R.string.receiving else R.string.section_last)
         lastName.text = state.uploading
             ?.let { "${it.name}  ${Formatter.formatShortFileSize(requireContext(), state.uploadedBytes)}" }

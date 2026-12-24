@@ -39,6 +39,10 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
         binding.autofocus.isChecked = model.focusFirst
         binding.autofocus.setOnCheckedChangeListener { _, checked -> model.focusFirst = checked }
         binding.shutter.setOnClickListener { model.takePhoto() }
+        binding.timer.check(TIMERS.entries.first { it.value == model.timerSeconds }.key)
+        binding.timer.addOnButtonCheckedListener { _, button, checked ->
+            if (checked) model.timerSeconds = TIMERS.getValue(button)
+        }
         binding.copyLog.setOnClickListener { copyLog() }
         setUpTapToFocus()
         binding.connect.setOnClickListener {
@@ -148,16 +152,21 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
             RemotePhase.OFF -> state.message ?: "Not connected"
             RemotePhase.JOINING_WIFI -> "Looking for the camera's Wi-Fi"
             RemotePhase.CONNECTING -> "Connecting. Check the camera's screen in case it asks you to confirm."
-            RemotePhase.LIVE -> state.message ?: "Connected. Tap the picture to focus there."
+            RemotePhase.LIVE -> state.countdown?.let { "Taking the photo in $it" } ?: state.message ?: "Connected. Tap the picture to focus there."
             RemotePhase.TAKING_PHOTO -> "Taking the photo"
             RemotePhase.COPYING -> "Copying the photo to this phone"
             RemotePhase.DISCONNECTING -> "Disconnecting"
         }
         connect.setText(if (off) R.string.connect else R.string.disconnect)
         connect.isEnabled = state.phase != RemotePhase.DISCONNECTING
+        shutter.setText(if (state.countdown != null) R.string.cancel_timer else R.string.shutter)
         shutter.isEnabled = state.phase == RemotePhase.LIVE
         copyLog.visibility = if (state.connectLog != null) View.VISIBLE else View.GONE
 
         root.keepScreenOn = !off
+    }
+
+    private companion object {
+        val TIMERS = mapOf(R.id.timerOff to 0, R.id.timer2 to 2, R.id.timer5 to 5, R.id.timer10 to 10)
     }
 }

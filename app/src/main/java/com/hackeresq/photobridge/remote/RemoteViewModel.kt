@@ -19,7 +19,9 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -34,6 +36,8 @@ data class RemoteState(
     val phase: RemotePhase = RemotePhase.OFF,
     val message: String? = null,
     val connectLog: String? = null,
+    /** Seconds left on the self-timer, or null when it is not running. */
+    val countdown: Int? = null,
 )
 
 /** A spot the user tapped. [x] and [y] run from 0 to 1 across the live view picture. */
@@ -55,12 +59,27 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
     @Volatile
     var focusFirst = true
 
+    /** Self-timer in seconds, 0 for none. */
+    var timerSeconds = 0
+
+    /** Whether the phone's volume buttons should take photos right now. */
+    val usesShutterButtons: Boolean
+        get() = _state.value.phase in setOf(RemotePhase.LIVE, RemotePhase.TAKING_PHOTO, RemotePhase.COPYING)
+
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val shutterPressed = AtomicBoolean(false)
     private val pendingFocus = AtomicReference<FocusTap?>(null)
     private var starting: Job? = null
     private var link: CameraLink? = null
     private var session: Job? = null
+    private var timer: Job? = null
+
+    init {
+        // The bridge can be started from outside the app. It needs the camera's Wi-Fi to itself.
+        viewModelScope.launch {
+            BridgeState.state.map { it.running }.distinctUntilChanged().collect { if (it) disconnect() }
+        }
+    }
 
     fun connect(settings: Settings) {
         if (_state.value.phase != RemotePhase.OFF) return
@@ -78,8 +97,28 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Takes a photo, after the self-timer if one is set. Pressing again meanwhile cancels it. */
     fun takePhoto() {
-        if (_state.value.phase == RemotePhase.LIVE) shutterPressed.set(true)
+        val now = _state.value
+        when {
+            now.phase != RemotePhase.LIVE -> return
+            now.countdown != null -> stopTimer()
+            timerSeconds == 0 -> shutterPressed.set(true)
+            else -> timer = viewModelScope.launch {
+                for (left in timerSeconds downTo 1) {
+                    _state.update { it.copy(countdown = left) }
+                    delay(1_000)
+                }
+                _state.update { it.copy(countdown = null) }
+                shutterPressed.set(true)
+            }
+        }
+    }
+
+    private fun stopTimer() {
+        timer?.cancel()
+        timer = null
+        _state.update { it.copy(countdown = null) }
     }
 
     fun focusAt(x: Float, y: Float) {
@@ -92,6 +131,7 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
     fun disconnect() {
         if (_state.value.phase == RemotePhase.OFF) return
         starting?.cancel()
+        stopTimer()
         val running = session
         if (running == null) {
             finish(message = null)
@@ -157,6 +197,7 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Main thread only. */
     private fun finish(message: String?, log: String? = null) {
+        stopTimer()
         session = null
         link?.stop()
         link = null

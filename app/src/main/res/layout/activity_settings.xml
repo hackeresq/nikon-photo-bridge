@@ -126,6 +126,14 @@
                 android:text="@string/skip_instructions" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/addTile"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/add_tile" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/runSetup"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="match_parent"

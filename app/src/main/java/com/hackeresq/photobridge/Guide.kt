@@ -27,14 +27,14 @@ object Guide {
         state.serverError != null -> null
         !state.running -> 0
         state.cameraConnected -> 3
-        state.wifi == WifiStatus.SEARCHING -> 1
+        state.wifi == WifiStatus.SEARCHING || state.wifi == WifiStatus.RESTING -> 1
         else -> 2
     }
 
     /** Which of the FTP steps the user is on, or null once the camera is connected. */
     fun transferStep(state: UiState): Int? = when {
         !state.running || state.cameraConnected || state.serverError != null -> null
-        state.wifi == WifiStatus.SEARCHING -> 0
+        state.wifi == WifiStatus.SEARCHING || state.wifi == WifiStatus.RESTING -> 0
         else -> 2
     }
 }

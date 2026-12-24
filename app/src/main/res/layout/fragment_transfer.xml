@@ -150,6 +150,7 @@
                     android:adjustViewBounds="true"
                     android:contentDescription="@string/last_photo"
                     android:maxHeight="360dp"
+                    android:foreground="?attr/selectableItemBackground"
                     android:scaleType="fitCenter" />
 
                 <TextView
@@ -158,6 +159,14 @@
                     android:layout_height="wrap_content"
                     android:padding="12dp"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/share"
+                    style="?attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/share"
+                    android:visibility="gone" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

@@ -26,7 +26,7 @@
     <string name="manage_wifi">Join the camera\'s Wi-Fi automatically</string>
     <string name="manage_wifi_help">Turn this off if the camera and phone share another network, such as home Wi-Fi.</string>
     <string name="last_photo">Last received photo</string>
-    <string name="remote_help">The camera only does one kind of connection at a time, so photos do not transfer over FTP while remote control is on.</string>
+    <string name="remote_help">The camera only does one kind of connection at a time, so photos do not transfer over FTP while remote control is on. The volume buttons also take a photo.</string>
     <string name="hint_camera_address">Camera IP address</string>
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
@@ -97,4 +97,18 @@
         <item>The app now has what it needs. What is left is to connect the camera and finish its FTP profile.\n\nTap Done, then Start bridge. The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the gear icon.</item>
     </string-array>
     <string name="version">Photo Bridge %1$s</string>
+    <string name="channel_problems">Problems</string>
+    <string name="problem_title">Photo Bridge needs a look</string>
+    <string name="problem_photos">Did not arrive completely: %1$s. The original is still on the memory card.</string>
+    <string name="problem_receiver">The receiver could not start, so photos will not arrive. Stop the bridge and start it again, or try another FTP port.</string>
+    <string name="share">Share</string>
+    <string name="no_photo_app">No app on this phone can open this photo</string>
+    <string name="add_tile">Add Quick Settings tile</string>
+    <string name="tile_already_added">The tile is already in Quick Settings</string>
+    <string name="self_timer">Self-timer</string>
+    <string name="cancel_timer">Cancel timer</string>
+    <string name="timer_off">Off</string>
+    <string name="timer_2">2 s</string>
+    <string name="timer_5">5 s</string>
+    <string name="timer_10">10 s</string>
 </resources>

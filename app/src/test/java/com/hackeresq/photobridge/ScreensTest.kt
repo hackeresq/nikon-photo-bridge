@@ -1,15 +1,22 @@
 package com.hackeresq.photobridge
 
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.os.Environment
 import android.os.Looper
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.ViewModelProvider
+import com.hackeresq.photobridge.remote.RemoteViewModel
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.textfield.TextInputLayout
 import org.junit.After
@@ -222,6 +229,63 @@ class ScreensTest {
         } finally {
             BridgeState.update { UiState() }
         }
+    }
+
+    @Test
+    fun opensAndSharesTheLastPhoto() {
+        open()
+        shadowOf(main.get()).nextStartedActivity // setup
+        try {
+            val details = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "DSC_1.JPG")
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            }
+            val photo = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, details)!!
+            BridgeState.update { UiState(running = true, received = 1, lastName = "DSC_1.JPG", lastUri = photo) }
+            idle()
+            on<View>(R.id.lastImage).performClick()
+            val view = shadowOf(main.get()).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, view.action)
+            assertEquals(photo, view.data)
+            assertEquals(View.VISIBLE, on<View>(R.id.share).visibility)
+            tap(on(R.id.share))
+            assertEquals(Intent.ACTION_CHOOSER, shadowOf(main.get()).nextStartedActivity.action)
+        } finally {
+            BridgeState.update { UiState() }
+        }
+    }
+
+    @Test
+    fun tellsAboutPhotosUntilTheyArrive() {
+        val shown = shadowOf(context.getSystemService(NotificationManager::class.java))
+        val problems = ProblemNotifier(context)
+        problems.photoFailed("DSC_1.JPG")
+        problems.photoFailed("DSC_2.JPG")
+        val text = shown.allNotifications.single().extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        assertTrue(text.contains("DSC_1.JPG, DSC_2.JPG"))
+        problems.photoArrived("DSC_1.JPG")
+        problems.photoArrived("DSC_2.JPG")
+        assertEquals(0, shown.size())
+    }
+
+    @Test
+    fun keepsTheTimerChoiceAfterRotation() {
+        open()
+        choose(R.id.modeRemote)
+        on<MaterialButtonToggleGroup>(R.id.timer).check(R.id.timer5)
+        main.recreate()
+        idle()
+        assertEquals(R.id.timer5, on<MaterialButtonToggleGroup>(R.id.timer).checkedButtonId)
+    }
+
+    @Test
+    fun leavesTheVolumeButtonsAloneWhenNotConnected() {
+        open()
+        choose(R.id.modeRemote)
+        val remote = ViewModelProvider(main.get())[RemoteViewModel::class.java]
+        assertFalse(remote.usesShutterButtons)
+        remote.takePhoto()
+        assertNull(remote.state.value.countdown)
     }
 
     @Test

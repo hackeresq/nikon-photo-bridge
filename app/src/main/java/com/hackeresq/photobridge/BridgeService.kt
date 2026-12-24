@@ -35,6 +35,7 @@ class BridgeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val gallery by lazy { GalleryWriter(this) }
+    private val problems by lazy { ProblemNotifier(this) }
     private var receiver: FtpReceiver? = null
     private var link: CameraLink? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -50,7 +51,7 @@ class BridgeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!started) startUp()
+        if (started) link?.wakeUp() else startUp()
         return START_STICKY
     }
 
@@ -64,6 +65,7 @@ class BridgeService : Service() {
     private fun startUp() {
         val settings = Settings.load(this)
         createChannel()
+        problems.clear()
         try {
             ServiceCompat.startForeground(
                 this,
@@ -113,6 +115,7 @@ class BridgeService : Service() {
             } catch (e: Exception) {
                 BridgeState.log("FTP receiver failed to start: ${e.message}")
                 BridgeState.update { it.copy(serverError = e.message ?: e.javaClass.simpleName) }
+                problems.show(getString(R.string.problem_receiver))
             }
         }
 
@@ -123,6 +126,7 @@ class BridgeService : Service() {
                 passphrase = settings.wifiKey,
                 wpa3 = settings.wpa3,
                 listener = linkListener,
+                restAfterMs = REST_AFTER_MS,
             ).also { it.start() }
         }
 
@@ -178,6 +182,10 @@ class BridgeService : Service() {
         override fun onLeft() {
             BridgeState.update { it.copy(wifi = WifiStatus.SEARCHING, phoneIp = null) }
         }
+
+        override fun onResting() {
+            BridgeState.update { it.copy(wifi = WifiStatus.RESTING, phoneIp = null) }
+        }
     }
 
     private val ftpEvents = object : FtpReceiver.Events {
@@ -206,6 +214,7 @@ class BridgeService : Service() {
 
         override fun onUploadInterrupted(file: File) {
             BridgeState.log("${file.name} was cut off, the photo may be incomplete")
+            problems.photoFailed(file.name)
             BridgeState.update { it.finished(file) }
         }
 
@@ -233,6 +242,7 @@ class BridgeService : Service() {
             if (uri != null) {
                 val settings = Settings.load(this)
                 if (settings.awaitingFirstPhoto) Settings.save(this, settings.copy(awaitingFirstPhoto = false))
+                problems.photoArrived(file.name)
                 BridgeState.log("Saved ${file.name} (${file.length() / 1024} KB)")
                 BridgeState.update {
                     it.finished(file).copy(received = it.received + 1, lastName = file.name, lastUri = uri)
@@ -240,6 +250,7 @@ class BridgeService : Service() {
             }
         } catch (e: Exception) {
             BridgeState.log("Could not save ${file.name}: ${e.message}")
+            problems.photoFailed(file.name)
             BridgeState.update { it.finished(file) }
         } finally {
             // Leave the received copy in place briefly in case the camera checks it, then clear it.
@@ -285,6 +296,7 @@ class BridgeService : Service() {
         val status = when {
             state.cameraConnected -> "Camera connected"
             state.wifi == WifiStatus.SEARCHING -> "Looking for camera Wi-Fi"
+            state.wifi == WifiStatus.RESTING -> "Camera away, checking now and then"
             else -> "Waiting for camera"
         }
         val count = if (state.received == 1) "1 photo" else "${state.received} photos"
@@ -303,6 +315,7 @@ class BridgeService : Service() {
         private const val CHANNEL_ID = "bridge"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.hackeresq.photobridge.STOP"
+        private const val REST_AFTER_MS = 15 * 60_000L
         private const val TRANSFER_WAKE_MS = 120_000L
         private const val PROGRESS_INTERVAL_MS = 150L
         private const val STAGING_KEEP_MS = 120_000L

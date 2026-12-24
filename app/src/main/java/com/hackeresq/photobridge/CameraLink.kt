@@ -1,6 +1,12 @@
 package com.hackeresq.photobridge
 
+import android.app.ActivityManager
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.MacAddress
@@ -12,6 +18,8 @@ import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import java.net.Inet4Address
 import java.net.InetAddress
 
@@ -22,6 +30,9 @@ import java.net.InetAddress
  * network with internet (home Wi-Fi) is available, and mobile data or the other Wi-Fi
  * network keeps serving everything else. When the camera sleeps and its network goes
  * away, the request is issued again so the phone rejoins once the camera is back.
+ *
+ * With [restAfterMs] set, it stops searching after that long without the camera to save battery.
+ * It then only checks briefly when the screen turns on and about every ten minutes.
  */
 class CameraLink(
     private val context: Context,
@@ -29,11 +40,14 @@ class CameraLink(
     private val passphrase: String,
     private val wpa3: Boolean,
     private val listener: Listener,
+    private val restAfterMs: Long? = null,
 ) {
     interface Listener {
         fun onSearching()
         fun onJoined(network: Network, properties: LinkProperties)
         fun onLeft()
+        /** The camera has been away for a while, so the search is down to occasional checks. */
+        fun onResting() = Unit
     }
 
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -43,10 +57,44 @@ class CameraLink(
     private var retryDelayMs = FIRST_RETRY_MS
     @Volatile private var trustKnownAccessPoint = true
 
+    // Main thread only. Times are elapsedRealtime, which keeps counting while the phone sleeps.
+    private var searchUntil = Long.MAX_VALUE
+    private var resting = false
+    private var receiverRegistered = false
+
+    private val wakeUps = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (resting) check(if (intent.action == Intent.ACTION_SCREEN_ON) SCREEN_ON_SEARCH_MS else 0)
+        }
+    }
+    private val alarms = context.getSystemService(AlarmManager::class.java)
+    private val checkAlarm by lazy {
+        PendingIntent.getBroadcast(
+            context, 0,
+            Intent(ACTION_CHECK).setPackage(context.packageName),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     fun start() {
         handler.post {
             stopped = false
-            retryDelayMs = FIRST_RETRY_MS
+            if (restAfterMs != null) {
+                val filter = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(ACTION_CHECK) }
+                ContextCompat.registerReceiver(context, wakeUps, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                receiverRegistered = true
+            }
+            searchFully()
+            request()
+        }
+    }
+
+    /** Goes back to searching properly if it was resting. */
+    fun wakeUp() {
+        handler.post {
+            if (stopped || !resting) return@post
+            handler.removeCallbacksAndMessages(null)
+            searchFully()
             request()
         }
     }
@@ -55,8 +103,46 @@ class CameraLink(
         handler.post {
             stopped = true
             handler.removeCallbacksAndMessages(null)
+            if (receiverRegistered) context.unregisterReceiver(wakeUps)
+            receiverRegistered = false
+            alarms.cancel(checkAlarm)
             release()
         }
+    }
+
+    private fun searchFully() {
+        resting = false
+        retryDelayMs = FIRST_RETRY_MS
+        searchUntil = restAfterMs?.let { SystemClock.elapsedRealtime() + it } ?: Long.MAX_VALUE
+    }
+
+    private fun rest() {
+        release()
+        if (!resting) BridgeState.log("Camera away for a while, checking less often to save battery")
+        resting = true
+        listener.onResting()
+        alarms.setAndAllowWhileIdle(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            SystemClock.elapsedRealtime() + CHECK_INTERVAL_MS,
+            checkAlarm,
+        )
+    }
+
+    /** Looks for the camera at least once, for up to [forMs], without leaving the resting state. */
+    private fun check(forMs: Long) {
+        // Without a known access point Android would show its own dialog over whatever is open.
+        if (Settings.load(context).takeIf { it.ssid == ssid }?.bssid == null) return rest()
+        handler.removeCallbacksAndMessages(null)
+        retryDelayMs = FIRST_RETRY_MS
+        searchUntil = SystemClock.elapsedRealtime() + forMs
+        request()
+    }
+
+    /** Android's approval dialog is only acceptable while the user is in the app. */
+    private fun appIsOpen(): Boolean {
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     private fun request() {
@@ -64,12 +150,13 @@ class CameraLink(
         release()
 
         val known = Settings.load(context).takeIf { it.ssid == ssid }
+        val nameAccessPoint = trustKnownAccessPoint || resting || !appIsOpen()
         val specifier = WifiNetworkSpecifier.Builder().apply {
             setSsid(ssid)
             if (wpa3) setWpa3Passphrase(passphrase) else setWpa2Passphrase(passphrase)
             // Naming the exact access point lets Android reuse the earlier approval
             // instead of asking again each time the camera wakes up.
-            known?.bssid?.takeIf { trustKnownAccessPoint }?.let { runCatching { setBssid(MacAddress.fromString(it)) } }
+            known?.bssid?.takeIf { nameAccessPoint }?.let { runCatching { setBssid(MacAddress.fromString(it)) } }
             // Checking the camera's last channel first is much quicker than scanning them all.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && known != null && known.frequency > 0) {
                 runCatching { setPreferredChannelsFrequenciesMhz(intArrayOf(known.frequency)) }
@@ -84,11 +171,16 @@ class CameraLink(
 
         val cb = object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
             private var joined: Network? = null
+            private val quiet = resting
 
             override fun onAvailable(network: Network) {
                 joined = network
                 trustKnownAccessPoint = true
-                retryDelayMs = FIRST_RETRY_MS
+                handler.post {
+                    if (callback !== this) return@post
+                    alarms.cancel(checkAlarm)
+                    searchFully()
+                }
                 BridgeState.log("Joined camera Wi-Fi \"$ssid\"")
             }
 
@@ -110,19 +202,20 @@ class CameraLink(
                 joined = null
                 BridgeState.log("Camera Wi-Fi went away")
                 listener.onLeft()
+                handler.post { if (callback === this) searchFully() }
                 scheduleRetry(this)
             }
 
             override fun onUnavailable() {
-                BridgeState.log("Camera Wi-Fi not found, will try again")
+                if (!quiet) BridgeState.log("Camera Wi-Fi not found, will try again")
                 // The camera may use another access point for its other connection mode.
                 trustKnownAccessPoint = false
-                listener.onLeft()
+                if (!quiet) listener.onLeft()
                 scheduleRetry(this)
             }
         }
         callback = cb
-        listener.onSearching()
+        if (!resting) listener.onSearching()
         try {
             connectivity.requestNetwork(request, cb)
         } catch (e: RuntimeException) {
@@ -134,6 +227,7 @@ class CameraLink(
     private fun scheduleRetry(from: ConnectivityManager.NetworkCallback) {
         handler.post {
             if (stopped || callback !== from) return@post
+            if (SystemClock.elapsedRealtime() >= searchUntil) return@post rest()
             val delay = retryDelayMs
             retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)
             handler.postDelayed({ request() }, delay)
@@ -148,6 +242,9 @@ class CameraLink(
     private companion object {
         const val FIRST_RETRY_MS = 500L
         const val MAX_RETRY_MS = 5_000L
+        const val SCREEN_ON_SEARCH_MS = 30_000L
+        const val CHECK_INTERVAL_MS = 10 * 60_000L
+        const val ACTION_CHECK = "com.hackeresq.photobridge.CHECK_FOR_CAMERA"
         const val PLACEHOLDER_BSSID = "02:00:00:00:00:00"
     }
 }

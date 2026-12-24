@@ -1,7 +1,12 @@
 package com.hackeresq.photobridge
 
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
+import androidx.annotation.RequiresApi
 import android.view.View
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -29,6 +34,11 @@ class SettingsActivity : AppCompatActivity() {
         binding.version.text = getString(R.string.version, packageManager.getPackageInfo(packageName, 0).versionName)
         binding.openFolder.setOnClickListener { openFolder() }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            binding.addTile.setOnClickListener { addTile() }
+        } else {
+            binding.addTile.visibility = View.GONE
+        }
         binding.runSetup.setOnClickListener {
             startActivity(Intent(this, SetupActivity::class.java))
             finish()
@@ -88,6 +98,20 @@ class SettingsActivity : AppCompatActivity() {
         storageFolderLayout.error = problem
         if (problem == null) {
             storageFolderLayout.helperText = getString(R.string.storage_result, "${selectedBase()}/$folder")
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun addTile() {
+        getSystemService(StatusBarManager::class.java).requestAddTileService(
+            ComponentName(this, BridgeTile::class.java),
+            getString(R.string.app_name),
+            Icon.createWithResource(this, R.drawable.ic_stat_bridge),
+            mainExecutor,
+        ) { result ->
+            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                Toast.makeText(this, R.string.tile_already_added, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
