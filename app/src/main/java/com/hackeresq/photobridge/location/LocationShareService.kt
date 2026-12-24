@@ -191,13 +191,10 @@ class LocationShareService : Service() {
         } catch (e: IOException) {
             throw CameraRefused("${e.message}. Start pairing on the camera again.")
         }
-        if (finder.isBonded(camera.name)) {
-            log("Android already knows this camera")
-            pairings.pairedWith(camera.name)
-            return first
-        }
-        // The camera only offers the second half of pairing once this connection is closed.
+        // The camera only offers the second half of pairing once this connection is closed. It stays on
+        // its pairing screen and does not remember this phone until that is done.
         first.close()
+        if (finder.isBonded(camera.name)) finder.forget(camera.name)
         delay(1_500)
         finder.bond(camera.name)
         pairings.pairedWith(camera.name)

@@ -130,6 +130,24 @@ class CameraFinder(private val context: Context, private val log: (String) -> Un
     fun isBonded(name: String?) = adapter?.bondedDevices.orEmpty().any { sameName(it.name, name) }
 
     /**
+     * Removes the camera from Android's paired devices. A camera that is pairing waits for Android to
+     * pair as well, which does not happen while Android still has the camera from an earlier time.
+     */
+    suspend fun forget(name: String?) {
+        val old = adapter?.bondedDevices.orEmpty().filter { sameName(it.name, name) }
+        // Android has no public way to do this, so it may stop working in a later version.
+        for (device in old) runCatching { device.javaClass.getMethod("removeBond").invoke(device) }
+        withTimeoutOrNull(5_000) { while (isBonded(name)) delay(200) }
+        if (isBonded(name)) {
+            throw CameraRefused(
+                "Android still has an old pairing with the camera. Open Android's Bluetooth settings, " +
+                    "forget the camera there, then start pairing on the camera again.",
+            )
+        }
+        log("Removed the old Android pairing")
+    }
+
+    /**
      * Pairs in Android's own Bluetooth settings. The camera does this under a second address that
      * only shows up after the handshake, so it has to be looked for by name.
      */
