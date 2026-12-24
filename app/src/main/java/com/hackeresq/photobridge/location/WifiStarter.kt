@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.hackeresq.photobridge.CameraNetwork
 import com.hackeresq.photobridge.Settings
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
@@ -29,8 +30,10 @@ class WifiStarter(private val context: Context) {
      */
     suspend fun ask(stillNeeded: () -> Boolean, onNetwork: (CameraNetwork) -> Unit): Boolean {
         val log = LocationShareService::log
-        log("Asking the camera to turn on its Wi-Fi")
         try {
+            // The camera only shows up again once an earlier connection has ended.
+            withTimeoutOrNull(SEARCH_MS) { LocationShareService.state.first { it.phase == SharePhase.OFF } }
+            log("Asking the camera to turn on its Wi-Fi")
             val identity = pairings.identity
             val camera = withTimeoutOrNull(SEARCH_MS) {
                 CameraFinder(context, log).findPaired(identity, pairings.cameraName)

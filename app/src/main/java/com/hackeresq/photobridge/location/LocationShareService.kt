@@ -15,9 +15,11 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.edit
 import com.hackeresq.photobridge.BridgeService
 import com.hackeresq.photobridge.BridgeState
+import com.hackeresq.photobridge.CameraNetwork
 import com.hackeresq.photobridge.MainActivity
 import com.hackeresq.photobridge.R
 import com.hackeresq.photobridge.Settings
+import com.hackeresq.photobridge.UiState
 import com.hackeresq.photobridge.remote.CameraControl
 import com.hackeresq.photobridge.remote.RemotePhase
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +30,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -52,6 +56,8 @@ data class ShareState(
     val log: List<String> = emptyList(),
     /** Only pairing, without sharing a location afterwards. */
     val pairOnly: Boolean = false,
+    /** Started by itself when the app opened, and ends with the Bluetooth connection. */
+    val automatic: Boolean = false,
 )
 
 /** The phone's pairing with the camera's Bluetooth, separate from everything Wi-Fi. */
@@ -95,7 +101,7 @@ class LocationShareService : Service() {
             sharing?.cancel()
             startSharing(pairOnly = true)
         } else if (sharing?.isActive != true) {
-            startSharing(pairOnly = false)
+            startSharing(automatic = intent?.action == ACTION_AUTOMATIC)
         }
         return START_NOT_STICKY
     }
@@ -106,7 +112,7 @@ class LocationShareService : Service() {
         super.onDestroy()
     }
 
-    private fun startSharing(pairOnly: Boolean) {
+    private fun startSharing(pairOnly: Boolean = false, automatic: Boolean = false) {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.channel_location), NotificationManager.IMPORTANCE_LOW),
         )
@@ -120,7 +126,12 @@ class LocationShareService : Service() {
             stopSelf()
             return
         }
-        update { ShareState(phase = SharePhase.LOOKING, pairOnly = pairOnly) }
+        if (automatic && BridgeState.state.value.running) {
+            // The bridge was started first, and the camera keeps one connection at a time.
+            stopSelf()
+            return
+        }
+        update { ShareState(phase = SharePhase.LOOKING, pairOnly = pairOnly, automatic = automatic) }
         updates?.cancel()
         updates = scope.launch {
             state.map { it.phase }.distinctUntilChanged().collect { phase ->
@@ -138,7 +149,11 @@ class LocationShareService : Service() {
                 if (BridgeState.state.value.running) BridgeService.stop(this@LocationShareService)
                 BridgeState.state.first { !it.running }
                 CameraControl.state.first { it.phase == RemotePhase.OFF }
-                if (pairOnly) pair() else share()
+                when {
+                    pairOnly -> pair()
+                    automatic -> shareWhileConnected()
+                    else -> share()
+                }
             } catch (e: CameraRefused) {
                 problem = e.message
             } catch (e: IOException) {
@@ -177,6 +192,31 @@ class LocationShareService : Service() {
             }
             update { it.copy(phase = SharePhase.LOOKING) }
             delay(RETRY_MS)
+        }
+    }
+
+    /** Sends the location now and then until the camera ends the connection, or gives up if it is not there. */
+    private suspend fun shareWhileConnected() {
+        val camera = withTimeoutOrNull(AUTOMATIC_SEARCH_MS) { finder.findPaired(pairings.identity, pairings.cameraName) }
+        if (camera == null) {
+            log("Camera not found")
+            return
+        }
+        update { it.copy(phase = SharePhase.CONNECTING) }
+        val connection = open(camera, pairings.identity)
+        try {
+            while (true) {
+                val fix = phone.last()?.takeIf { System.currentTimeMillis() - it.time < RECENT_MS }
+                    ?: phone.current(FIX_TIMEOUT_MS)
+                if (fix != null) {
+                    connection.send(fix.copy(time = System.currentTimeMillis()))
+                    update { it.copy(phase = SharePhase.SHARING, lastSent = System.currentTimeMillis()) }
+                }
+                if (connection.endsWithin(if (fix != null) AUTOMATIC_INTERVAL_MS else SEND_INTERVAL_MS)) break
+            }
+            log("The camera ended the connection")
+        } finally {
+            leave(connection)
         }
     }
 
@@ -244,7 +284,10 @@ class LocationShareService : Service() {
             update { it.copy(phase = SharePhase.OFF) }
             withContext(NonCancellable) {
                 runCatching {
-                    connection.turnOnWifi { Settings.rememberBluetoothNetwork(this@LocationShareService, it) }
+                    connection.turnOnWifi {
+                        Settings.rememberBluetoothNetwork(this@LocationShareService, it)
+                        _cameraNetworks.tryEmit(it)
+                    }
                 }.onFailure { log("Camera Wi-Fi not turned on: ${it.message}") }
             }
         }
@@ -275,9 +318,13 @@ class LocationShareService : Service() {
         private const val CHANNEL_ID = "location"
         private const val NOTIFICATION_ID = 3
         private const val ACTION_STOP = "com.hackeresq.photobridge.STOP_SHARING"
+        private const val ACTION_AUTOMATIC = "com.hackeresq.photobridge.SHARE_AUTOMATICALLY"
         private const val ACTION_PAIR = "com.hackeresq.photobridge.PAIR"
         private const val EXTRA_TURN_ON_WIFI = "turnOnWifi"
         private const val SEND_INTERVAL_MS = 30_000L
+        private const val AUTOMATIC_INTERVAL_MS = 5 * 60_000L
+        private const val AUTOMATIC_SEARCH_MS = 60_000L
+        private const val FIX_TIMEOUT_MS = 20_000L
         private const val RECENT_MS = 2 * 60_000L
         private const val RETRY_MS = 2_000L
         private const val MAX_REJECTED = 3
@@ -286,6 +333,13 @@ class LocationShareService : Service() {
 
         private val _state = MutableStateFlow(ShareState())
         val state: StateFlow<ShareState> = _state
+
+        /** Networks the camera turns on because sharing was stopped with that request. */
+        private val _cameraNetworks = MutableSharedFlow<CameraNetwork>(extraBufferCapacity = 1)
+        val cameraNetworks: SharedFlow<CameraNetwork> = _cameraNetworks
+
+        /** The user stopped sharing, so it should not start again by itself while the app stays open. */
+        private var declined = false
 
         internal fun update(change: (ShareState) -> ShareState) = _state.update(change)
 
@@ -297,7 +351,32 @@ class LocationShareService : Service() {
         val running: Boolean get() = _state.value.phase != SharePhase.OFF
 
         fun start(context: Context) {
+            declined = false
             context.startForegroundService(Intent(context, LocationShareService::class.java))
+        }
+
+        /**
+         * Call when the app comes to the front. Connects to the camera if it is paired and nothing else
+         * is using it, unless the user has turned that off.
+         */
+        fun startAutomatically(context: Context) {
+            if (declined || running || !shouldStartAutomatically(Settings.load(context), BridgeState.state.value)) return
+            if (!WifiStarter(context).possible || !PhoneLocation(context).switchedOn) return
+            context.startForegroundService(Intent(context, LocationShareService::class.java).setAction(ACTION_AUTOMATIC))
+        }
+
+        /** The camera may be busy with FTP, which connecting over Bluetooth would end. */
+        internal fun shouldStartAutomatically(settings: Settings, bridge: UiState) =
+            settings.shareLocation && !settings.useFtp && !bridge.running
+
+        /** Call when the app is opened anew. */
+        fun forgetDeclined() {
+            declined = false
+        }
+
+        fun stopByUser(context: Context) {
+            declined = true
+            stop(context)
         }
 
         /** Pairs with a camera that is ready for it. An earlier pairing is kept until that has worked. */

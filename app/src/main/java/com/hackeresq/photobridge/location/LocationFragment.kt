@@ -39,7 +39,7 @@ class LocationFragment : Fragment(R.layout.fragment_location) {
         binding = FragmentLocationBinding.bind(view)
         pairFirst.attach()
         binding.share.setOnClickListener {
-            if (LocationShareService.running) LocationShareService.stop(requireContext()) else pairFirst.run(optional = false)
+            if (LocationShareService.running) LocationShareService.stopByUser(requireContext()) else pairFirst.run(optional = false)
         }
         binding.copyLog.setOnClickListener { copyLog() }
         viewLifecycleOwner.lifecycleScope.launch {

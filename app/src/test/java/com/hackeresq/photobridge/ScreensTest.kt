@@ -296,6 +296,55 @@ class ScreensTest {
     }
 
     @Test
+    fun showsTheBridgeStatusInRemote() {
+        open()
+        choose(R.id.modeRemote)
+        fun text(id: Int) = on<TextView>(id).text.toString()
+        assertEquals("Wi-Fi: bridge is off", text(R.id.statusWifi))
+        assertEquals(View.GONE, on<View>(R.id.statusLocation).visibility)
+        BridgeState.update {
+            UiState(
+                running = true, direct = true, wifi = WifiStatus.CONNECTED, cameraConnected = true, received = 2,
+            )
+        }
+        LocationShareService.update { ShareState(phase = SharePhase.SHARING, lastSent = 1_766_600_000_000, automatic = true) }
+        idle()
+        assertEquals("Wi-Fi: joined the camera's network", text(R.id.statusWifi))
+        assertEquals("Camera: connected", text(R.id.statusCamera))
+        assertEquals("Received this session: 2", text(R.id.statusCount))
+        assertTrue(text(R.id.statusLocation).startsWith("Location: sharing"))
+        BridgeState.update { UiState() }
+    }
+
+    @Test
+    fun sharesLocationUnlessTurnedOff() {
+        assertTrue(Settings.load(context).shareLocation)
+        val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        page.get().findViewById<CompoundButton>(R.id.shareLocation).isChecked = false
+        page.pause()
+        assertFalse(Settings.load(context).shareLocation)
+    }
+
+    @Test
+    fun startsSharingByItselfOnlyWhenTheCameraIsFree() {
+        fun starts(settings: Settings = Settings(), bridge: UiState = UiState()) =
+            LocationShareService.shouldStartAutomatically(settings, bridge)
+        assertTrue(starts())
+        assertFalse(starts(Settings(shareLocation = false)))
+        assertFalse(starts(Settings(useFtp = true)))
+        assertFalse(starts(bridge = UiState(running = true)))
+    }
+
+    @Test
+    fun automaticSharingGoesOnInOtherModes() {
+        LocationShareService.update { ShareState(phase = SharePhase.SHARING, automatic = true) }
+        open()
+        assertNotNull("opens in Transfer as usual", find(R.id.startStop))
+        choose(R.id.modeRemote)
+        assertNull("not stopped", shadowOf(context as android.app.Application).nextStartedService)
+    }
+
+    @Test
     fun offersPairingInSettings() {
         val store = PairingStore(context)
         val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()

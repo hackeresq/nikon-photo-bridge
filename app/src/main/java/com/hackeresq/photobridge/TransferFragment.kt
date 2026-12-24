@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.databinding.FragmentTransferBinding
+import com.hackeresq.photobridge.location.LocationShareService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -56,6 +57,7 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { BridgeState.state.collect(::render) }
+                launch { LocationShareService.state.collect { binding.status.show(BridgeState.state.value, it) } }
                 launch { showIncomingPhoto() }
             }
         }
@@ -104,22 +106,7 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
     private fun render(state: UiState) = with(binding) {
         startStop.setText(if (state.running) R.string.stop else R.string.start)
 
-        statusWifi.text = "Wi-Fi: " + when (state.wifi) {
-            WifiStatus.OFF -> "bridge is off"
-            WifiStatus.MANUAL -> "not managed by the app"
-            WifiStatus.SEARCHING -> "looking for the camera's network"
-            WifiStatus.RESTING -> "camera away, checking now and then"
-            WifiStatus.CONNECTED -> "joined the camera's network"
-        }
-        statusCamera.text = "Camera: " + when {
-            state.serverError != null -> "receiver error (${state.serverError})"
-            !state.running -> "-"
-            state.uploading != null -> "sending ${state.uploading.name}"
-            state.cameraConnected -> "connected"
-            state.cameraProblem != null -> "not connected. ${state.cameraProblem.removeSuffix(".")}. Trying again."
-            else -> "not connected"
-        }
-        statusCount.text = "Received this session: ${state.received}"
+        status.show(state, LocationShareService.state.value)
 
         val settings = Settings.load(requireContext())
         val firstTime = settings.awaitingFirstPhoto

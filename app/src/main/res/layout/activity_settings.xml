@@ -81,6 +81,20 @@
                 android:layout_marginTop="8dp"
                 android:textAppearance="?attr/textAppearanceBodyMedium" />
 
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/shareLocation"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:text="@string/share_automatically" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/share_automatically_help"
+                android:textAppearance="?attr/textAppearanceBodySmall" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

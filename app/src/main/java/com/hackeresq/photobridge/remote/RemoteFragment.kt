@@ -17,13 +17,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.BridgeService
+import com.hackeresq.photobridge.BridgeState
 import com.hackeresq.photobridge.Guide
 import com.hackeresq.photobridge.InstructionsDialog
 import com.hackeresq.photobridge.PairFirst
 import com.hackeresq.photobridge.R
 import com.hackeresq.photobridge.Settings
 import com.hackeresq.photobridge.databinding.FragmentRemoteBinding
+import com.hackeresq.photobridge.location.LocationShareService
+import com.hackeresq.photobridge.show
 import com.hackeresq.photobridge.showSettingsProblem
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -64,6 +68,10 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.state.collect(::render) }
+                launch {
+                    combine(BridgeState.state, LocationShareService.state, ::Pair)
+                        .collect { (bridge, share) -> binding.bridge.show(bridge, share) }
+                }
                 launch { CameraControl.frame.collect(binding.liveView::setImageBitmap) }
                 launch { CameraControl.focus.collect(::showFocusMarker) }
             }

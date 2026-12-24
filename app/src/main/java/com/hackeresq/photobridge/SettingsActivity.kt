@@ -119,6 +119,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         Settings.save(this, read())
+        if (!binding.shareLocation.isChecked && LocationShareService.state.value.automatic) LocationShareService.stop(this)
     }
 
     override fun onDestroy() {
@@ -134,6 +135,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.storageFolder.setText(s.storageFolder)
         binding.skipInstructions.isChecked = s.skipInstructions
         binding.tagLocation.isChecked = s.tagLocation
+        binding.shareLocation.isChecked = s.shareLocation
     }
 
     /** What is on screen. Fields showing an error keep their last saved value. */
@@ -148,6 +150,7 @@ class SettingsActivity : AppCompatActivity() {
             storageFolder = folder.takeIf { Settings.folderProblem(it) == null } ?: saved.storageFolder,
             skipInstructions = binding.skipInstructions.isChecked,
             tagLocation = binding.tagLocation.isChecked,
+            shareLocation = binding.shareLocation.isChecked,
         )
     }
 

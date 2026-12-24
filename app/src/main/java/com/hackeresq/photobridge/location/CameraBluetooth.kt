@@ -414,9 +414,12 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         network?.let(onNetwork)
         log("Camera Wi-Fi requested (${write(CONNECTION, byteArrayOf(1), timeoutMs = 3_000)})")
         log("Connection state: ${read(CONNECTION)?.hex()}")
-        val ended = withTimeoutOrNull(WIFI_START_MS) { runCatching { while (true) done.receive() }.exceptionOrNull() }
-        log(if (ended == null) "Hanging up" else "The camera hung up")
+        log(if (endsWithin(WIFI_START_MS)) "The camera hung up" else "Still connected over Bluetooth")
     }
+
+    /** Waits for [timeoutMs], or until the connection drops, and returns whether it did. */
+    suspend fun endsWithin(timeoutMs: Long): Boolean =
+        withTimeoutOrNull(timeoutMs) { runCatching { while (true) done.receive() } } != null
 
     private val UUID.short: String get() = toString().substring(4, 8)
 

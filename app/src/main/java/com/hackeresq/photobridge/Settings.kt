@@ -44,6 +44,8 @@ data class Settings(
     val setupDone: Boolean = false,
     /** Setup was finished but no photo has arrived since, so the camera may still need setting up. */
     val awaitingFirstPhoto: Boolean = false,
+    /** Connect to the camera over Bluetooth when the app opens, and send it the phone's location. */
+    val shareLocation: Boolean = true,
     /** Add the phone's location to received JPEGs. */
     val tagLocation: Boolean = false,
 ) {
@@ -128,6 +130,7 @@ data class Settings(
                 skipPairing = p.getBoolean("skipPairing", d.skipPairing),
                 setupDone = p.getBoolean("setupDone", d.setupDone),
                 awaitingFirstPhoto = p.getBoolean("awaitingFirstPhoto", d.awaitingFirstPhoto),
+                shareLocation = p.getBoolean("shareLocation", d.shareLocation),
                 tagLocation = p.getBoolean("tagLocation", d.tagLocation),
             )
         }
@@ -157,6 +160,7 @@ data class Settings(
                 putBoolean("skipPairing", s.skipPairing)
                 putBoolean("setupDone", s.setupDone)
                 putBoolean("awaitingFirstPhoto", s.awaitingFirstPhoto)
+                putBoolean("shareLocation", s.shareLocation)
                 putBoolean("tagLocation", s.tagLocation)
             }
         }

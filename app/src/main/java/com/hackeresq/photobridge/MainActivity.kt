@@ -35,7 +35,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (savedInstanceState == null) {
-            val first = if (LocationShareService.running) LocationFragment() else TransferFragment()
+            LocationShareService.forgetDeclined()
+            val sharing = LocationShareService.state.value
+            val first = if (LocationShareService.running && !sharing.automatic) LocationFragment() else TransferFragment()
             supportFragmentManager.commitNow { replace(R.id.screen, first) }
             startIfAsked(intent)
             if (Settings.load(this).needsSetup) startActivity(Intent(this, SetupActivity::class.java))
@@ -50,6 +52,11 @@ class MainActivity : AppCompatActivity() {
         binding.modes.addOnButtonCheckedListener { _, button, checked ->
             if (checked) showMode(button)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (intent.action != ACTION_START_BRIDGE) LocationShareService.startAutomatically(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -74,7 +81,8 @@ class MainActivity : AppCompatActivity() {
     private fun showMode(button: Int) {
         val toRemote = button == R.id.modeRemote
         // The camera keeps one connection at a time. All but FTP use the Wi-Fi that can be turned on from here.
-        if (button != R.id.modeLocation) {
+        // Sharing that started by itself goes on until the bridge or remote control needs the camera.
+        if (button != R.id.modeLocation && !LocationShareService.state.value.automatic) {
             LocationShareService.stop(this, turnOnWifi = toRemote || !Settings.load(this).useFtp)
         }
         supportFragmentManager.commit {
