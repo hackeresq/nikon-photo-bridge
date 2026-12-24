@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What the remote control screen can ask of the camera. The connection itself is the bridge's. */
@@ -43,6 +44,13 @@ class RemoteViewModel : ViewModel() {
         timer?.cancel()
         timer = null
         control.update { it.copy(countdown = null) }
+    }
+
+    fun changeExposure(setting: ExposureSetting, choice: String) {
+        val value = control.exposure.value[setting] ?: return
+        if (choice == value.current || choice !in value.choices) return
+        control.pendingExposure.set(setting to choice)
+        control.exposure.update { it + (setting to value.copy(current = choice)) }
     }
 
     fun focusAt(x: Float, y: Float) {

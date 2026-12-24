@@ -60,6 +60,13 @@ object GPhoto {
     /** How full the camera's battery is in percent, or null if it does not say. */
     fun battery(): Int? = nativeBattery().takeIf { it >= 0 }
 
+    /** Null if the camera does not offer it. */
+    fun exposure(setting: ExposureSetting): ExposureValue? = setting.names.firstNotNullOfOrNull { name ->
+        nativeSetting(name)?.let { ExposureValue.from(name, it.toList()) }
+    }
+
+    fun change(value: ExposureValue, choice: String) = nativeChangeSetting(value.name, choice)
+
     /** Asks for a photo or video the camera saved since the last time, however it was taken. */
     fun nextPhoto(): CameraPhoto? =
         nativeNextPhoto()?.let { (folder, name) -> CameraPhoto(folder, name) }
@@ -87,6 +94,8 @@ object GPhoto {
     private external fun nativeCapture(): Array<String>
     private external fun nativeReleaseControls()
     private external fun nativeBattery(): Int
+    private external fun nativeSetting(name: String): Array<String>?
+    private external fun nativeChangeSetting(name: String, value: String)
     private external fun nativeNextPhoto(): Array<String>?
     private external fun nativeListFiles(): IntArray
     private external fun nativeFileName(handle: Int): String

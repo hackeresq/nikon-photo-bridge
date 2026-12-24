@@ -9,6 +9,7 @@ import com.hackeresq.photobridge.CameraBattery
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -40,6 +41,8 @@ class CameraSession(
     /** Whether the phone has taken over the camera, which disables the camera's own buttons. */
     private var inControl = false
     private var batteryChecked: Long? = null
+    private var exposureRead = 0L
+    private var nextExposure = 0
 
     /** Runs until it is cancelled or the connection fails, then throws a [GPhotoException]. */
     suspend fun run() = withContext(cameraThread) {
@@ -133,7 +136,7 @@ class CameraSession(
         val now = SystemClock.elapsedRealtime()
         if (batteryChecked?.let { now - it < BATTERY_INTERVAL_MS } == true) return
         batteryChecked = now
-        CameraBattery.percent.value = GPhoto.battery()
+        CameraBattery.report(context, GPhoto.battery())
     }
 
     /** Every check costs both batteries, so there is only one a second. Buttons on the screen end the wait. */
@@ -156,8 +159,11 @@ class CameraSession(
     private suspend fun CoroutineScope.runLiveView() {
         inControl = true
         var failures = 0
+        ExposureSetting.entries.forEach(::readExposure)
         while (isActive && control.wantsLiveView) {
             control.pendingFocus.getAndSet(null)?.let(::focusAt)
+            control.pendingExposure.getAndSet(null)?.let { (setting, choice) -> changeExposure(setting, choice) }
+            refreshExposure()
             if (control.shutterPressed.getAndSet(false)) shoot()
             checkBattery()
             try {
@@ -185,6 +191,31 @@ class CameraSession(
         // Leave the marker alone if the user has tapped somewhere else in the meantime.
         control.focus.compareAndSet(tap, tap.copy(result = result))
         control.update { it.copy(message = problem ?: "Focused", connectLog = problem) }
+    }
+
+    private fun changeExposure(setting: ExposureSetting, choice: String) {
+        val value = control.exposure.value[setting] ?: return
+        try {
+            GPhoto.change(value, choice)
+        } catch (e: GPhotoException) {
+            control.update { it.copy(message = e.message, connectLog = e.message) }
+        }
+        readExposure(setting)
+    }
+
+    /** The camera can change these too, for example the aperture in S. One at a time, to keep live view smooth. */
+    private fun refreshExposure() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - exposureRead < EXPOSURE_INTERVAL_MS) return
+        readExposure(ExposureSetting.entries[nextExposure++ % ExposureSetting.entries.size])
+    }
+
+    private fun readExposure(setting: ExposureSetting) {
+        exposureRead = SystemClock.elapsedRealtime()
+        val value = GPhoto.exposure(setting)
+        // A choice made in the meantime is about to be sent, so what the camera says is already out of date.
+        if (control.pendingExposure.get()?.first == setting) return
+        control.exposure.update { if (value == null) it - setting else it + (setting to value) }
     }
 
     private fun shoot() {
@@ -238,6 +269,7 @@ class CameraSession(
         const val MAX_FAILURES = 10
         const val MAX_NETWORK_FAILURES = 2
         const val CHECK_INTERVAL_MS = 1_000L
+        const val EXPOSURE_INTERVAL_MS = 700L
         const val BUTTON_INTERVAL_MS = 50L
         const val BATTERY_INTERVAL_MS = 2 * 60_000L
 

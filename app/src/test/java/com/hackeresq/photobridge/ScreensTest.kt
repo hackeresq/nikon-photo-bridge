@@ -26,6 +26,8 @@ import com.hackeresq.photobridge.remote.RemoteViewModel
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.textfield.TextInputLayout
 import org.junit.After
+import com.hackeresq.photobridge.remote.ExposureSetting
+import com.hackeresq.photobridge.remote.ExposureValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -369,6 +371,45 @@ class ScreensTest {
         idle()
         assertEquals("", on<TextView>(R.id.connection).text.toString())
         assertEquals("Not connected to the camera", on<TextView>(R.id.connection).contentDescription)
+        CameraBattery.percent.value = null
+    }
+
+    @Test
+    fun changesTheExposureDuringLiveView() {
+        open()
+        choose(R.id.modeRemote)
+        assertEquals(View.GONE, on<View>(R.id.exposure).visibility)
+        val iso = ExposureValue("iso", "200", listOf("100", "200", "400"))
+        CameraControl.exposure.value = mapOf(
+            ExposureSetting.ISO to iso,
+            ExposureSetting.APERTURE to ExposureValue("f-number", "f/4", emptyList()),
+        )
+        idle()
+        assertEquals("ISO\n200", on<TextView>(R.id.iso).text.toString())
+        assertFalse("the camera decides", on<View>(R.id.aperture).isEnabled)
+        assertEquals(View.GONE, on<View>(R.id.exposureAdjust).visibility)
+        on<View>(R.id.iso).performClick()
+        assertEquals(View.VISIBLE, on<View>(R.id.exposureAdjust).visibility)
+        on<View>(R.id.exposureHigher).performClick()
+        idle()
+        assertEquals(ExposureSetting.ISO to "400", CameraControl.pendingExposure.get())
+        assertEquals("ISO\n400", on<TextView>(R.id.iso).text.toString())
+        CameraControl.clearPicture()
+        idle()
+        assertEquals(View.GONE, on<View>(R.id.exposure).visibility)
+        assertEquals(View.GONE, on<View>(R.id.exposureAdjust).visibility)
+    }
+
+    @Test
+    fun warnsOnceAboutALowCameraBattery() {
+        val shown = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        listOf(16, 15, 12).forEach { CameraBattery.report(context, it) }
+        assertEquals(1, shown.size())
+        context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        CameraBattery.report(context, 10)
+        assertEquals("not again", 0, shown.size())
+        listOf(90, 14).forEach { CameraBattery.report(context, it) }
+        assertEquals("a new battery", 1, shown.size())
         CameraBattery.percent.value = null
     }
 

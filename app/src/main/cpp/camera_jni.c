@@ -314,6 +314,72 @@ live_view_is_on (void)
 	return on;
 }
 
+/*
+ * Reads a setting. Returns its value, then "1" if it can be changed right now or "0" if not, then
+ * every value it can have. Returns null if the camera does not offer the setting.
+ */
+JNIEXPORT jobjectArray FN(nativeSetting) (JNIEnv *env, jobject self, jstring name)
+{
+	const char *key = (*env)->GetStringUTFChars (env, name, NULL);
+	CameraWidget *widget = NULL;
+	CameraWidgetType type;
+	const char *value = NULL;
+	int readonly = 1, choices = 0;
+	jobjectArray result = NULL;
+
+	if (!key)
+		return NULL;
+	if (camera && gp_camera_get_single_config (camera, key, &widget, context) >= GP_OK && widget
+	    && gp_widget_get_type (widget, &type) >= GP_OK && type == GP_WIDGET_RADIO
+	    && gp_widget_get_value (widget, &value) >= GP_OK && value) {
+		jclass string_type = (*env)->FindClass (env, "java/lang/String");
+
+		gp_widget_get_readonly (widget, &readonly);
+		choices = gp_widget_count_choices (widget);
+		if (choices < 0)
+			choices = 0;
+		result = string_type ? (*env)->NewObjectArray (env, choices + 2, string_type, NULL) : NULL;
+		for (int i = 0; result && i < choices + 2; i++) {
+			const char *text = i == 0 ? value : readonly ? "0" : "1";
+			jstring item;
+
+			if (i > 1 && gp_widget_get_choice (widget, i - 2, &text) < GP_OK)
+				text = "";
+			item = (*env)->NewStringUTF (env, text);
+			if (!item) {
+				result = NULL;
+				break;
+			}
+			(*env)->SetObjectArrayElement (env, result, i, item);
+			(*env)->DeleteLocalRef (env, item);
+		}
+	}
+	if (widget)
+		gp_widget_free (widget);
+	(*env)->ReleaseStringUTFChars (env, name, key);
+	return result;
+}
+
+JNIEXPORT void FN(nativeChangeSetting) (JNIEnv *env, jobject self, jstring name, jstring value)
+{
+	const char *key = (*env)->GetStringUTFChars (env, name, NULL);
+	const char *text = key ? (*env)->GetStringUTFChars (env, value, NULL) : NULL;
+	int ret = camera && text ? GP_ERROR_CAMERA_BUSY : GP_ERROR_BAD_PARAMETERS;
+
+	/* The camera is busy for a moment after a photo. */
+	for (int attempt = 0; attempt < 5 && ret == GP_ERROR_CAMERA_BUSY; attempt++) {
+		if (attempt)
+			usleep (100 * 1000);
+		ret = change_setting (key, text);
+	}
+	if (text)
+		(*env)->ReleaseStringUTFChars (env, value, text);
+	if (key)
+		(*env)->ReleaseStringUTFChars (env, name, key);
+	if (ret < GP_OK)
+		throw_error (env, "The camera did not accept that setting", ret);
+}
+
 /* How full the camera's battery is in percent, or -1 if it does not say. */
 JNIEXPORT jint FN(nativeBattery) (JNIEnv *env, jobject self)
 {

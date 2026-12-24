@@ -266,7 +266,7 @@ class LocationShareService : Service() {
 
     private suspend fun lookAfter(connection: CameraConnection) {
         if (Settings.load(this).setClock) connection.setClock()
-        connection.checkBattery()
+        connection.checkBattery(this)
     }
 
     private suspend fun sendUntilDisconnected(connection: CameraConnection, onSent: () -> Unit) {

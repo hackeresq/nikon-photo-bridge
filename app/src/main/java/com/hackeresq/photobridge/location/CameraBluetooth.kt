@@ -413,14 +413,14 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
     }
 
     /** Reads how full the camera's battery is, at most every few minutes. */
-    suspend fun checkBattery() {
+    suspend fun checkBattery(context: Context) {
         val now = SystemClock.elapsedRealtime()
         if (batteryRead?.let { now - it < BATTERY_INTERVAL_MS } == true) return
         val first = batteryRead == null
         batteryRead = now
         val answer = read(BATTERY)
         if (first) log("Camera battery: ${answer?.hex()}")
-        CameraBattery.percent.value = answer?.singleOrNull()?.toInt()?.takeIf { it in 0..100 }
+        CameraBattery.report(context, answer?.singleOrNull()?.toInt()?.takeIf { it in 0..100 })
     }
 
     /**

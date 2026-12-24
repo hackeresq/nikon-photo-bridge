@@ -41,6 +41,10 @@ object CameraControl {
     val shutterPressed = AtomicBoolean(false)
     val pendingFocus = AtomicReference<FocusTap?>(null)
 
+    /** Only known during live view. Without it the camera's own dials work, and are the ones to use. */
+    val exposure = MutableStateFlow<Map<ExposureSetting, ExposureValue>>(emptyMap())
+    val pendingExposure = AtomicReference<Pair<ExposureSetting, String>?>(null)
+
     fun update(change: (RemoteState) -> RemoteState) = _state.update(change)
 
     /** Once disconnecting has begun, progress from the session no longer changes that. */
@@ -58,6 +62,8 @@ object CameraControl {
         pendingFocus.set(null)
         frame.value = null
         focus.value = null
+        pendingExposure.set(null)
+        exposure.value = emptyMap()
     }
 
     /** The camera and its Wi-Fi have been let go. Does nothing if a new connection has begun. */

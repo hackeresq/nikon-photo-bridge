@@ -9,12 +9,6 @@ import androidx.core.widget.TextViewCompat
 import com.google.android.material.color.MaterialColors
 import com.hackeresq.photobridge.location.SharePhase
 import com.hackeresq.photobridge.location.ShareState
-import kotlinx.coroutines.flow.MutableStateFlow
-
-/** How full the camera's battery is, as it last said over Bluetooth or Wi-Fi. Null if it did not. */
-object CameraBattery {
-    val percent = MutableStateFlow<Int?>(null)
-}
 
 /** What the indicator next to the settings button shows. */
 data class CameraLinkStatus(val kind: Kind, val active: Boolean, val battery: Int?) {

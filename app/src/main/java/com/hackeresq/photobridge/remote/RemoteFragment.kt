@@ -53,6 +53,7 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
         }
         binding.copyLog.setOnClickListener { copyLog() }
         setUpTapToFocus()
+        val exposure = ExposurePanel(binding, model::changeExposure)
         binding.connect.setOnClickListener {
             if (model.state.value.phase == RemotePhase.OFF) {
                 if (Settings.load(requireContext()).manageWifi) {
@@ -74,6 +75,7 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
                 }
                 launch { CameraControl.frame.collect(binding.liveView::setImageBitmap) }
                 launch { CameraControl.focus.collect(::showFocusMarker) }
+                launch { CameraControl.exposure.collect(exposure::show) }
             }
         }
     }
