@@ -52,21 +52,39 @@ class CameraFinder(private val context: Context, private val log: (String) -> Un
     val switchedOn: Boolean get() = adapter?.isEnabled == true
 
     /** Waits for the camera this phone is paired with, using little power after the first minute. */
-    suspend fun findPaired(identity: PhoneIdentity): FoundCamera {
-        val filter = ScanFilter.Builder().setManufacturerData(NIKON, identity.broadcast).build()
-        scan(filter, ScanSettings.SCAN_MODE_LOW_LATENCY, 60_000) { true }?.let { return it }
+    suspend fun findPaired(identity: PhoneIdentity, name: String?): FoundCamera {
+        // Android only keeps scanning with the screen off if it can do the filtering, so ask it for
+        // anything from Nikon and pick the right camera here.
+        val filters = listOf(
+            ScanFilter.Builder().setManufacturerData(NIKON, byteArrayOf()).build(),
+            ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build(),
+        )
+        val started = SystemClock.elapsedRealtime()
+        val seen = mutableSetOf<String>()
+        val accept = { result: ScanResult ->
+            val wanted = result.scanRecord?.getManufacturerSpecificData(NIKON)
+            val itsName = nameOf(result)
+            val match = match(wanted, itsName, identity, name) { isBonded(itsName) }
+            val summary = "Saw a Nikon camera: phone ID " +
+                (if (wanted == null) "missing" else if (match == Match.ID) "matches" else "differs") +
+                ", name " + (if (itsName == null) "missing" else if (match == Match.NAME) "matches" else "not compared or different")
+            if (seen.add(summary)) log(summary)
+            match == Match.ID || match == Match.NAME ||
+                (match == Match.UNSURE && SystemClock.elapsedRealtime() - started > 10_000)
+        }
+        scan(filters, ScanSettings.SCAN_MODE_LOW_LATENCY, 60_000, accept)?.let { return it }
         log("Camera not seen yet, still looking with less power")
         while (true) {
             // Android quietly demotes scans that run for half an hour, so start a new one before that.
-            scan(filter, ScanSettings.SCAN_MODE_LOW_POWER, 20 * 60_000) { true }?.let { return it }
+            scan(filters, ScanSettings.SCAN_MODE_LOW_POWER, 20 * 60_000, accept)?.let { return it }
         }
     }
 
     /** Looks for a camera that is ready to pair. */
     suspend fun findNew(): FoundCamera? {
-        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
+        val filters = listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build())
         val started = SystemClock.elapsedRealtime()
-        return scan(filter, ScanSettings.SCAN_MODE_LOW_LATENCY, 60_000) { result ->
+        return scan(filters, ScanSettings.SCAN_MODE_LOW_LATENCY, 60_000) { result ->
             // A camera asking for another phone may still accept this one, but prefer one that is not.
             val wantsAnother = result.scanRecord?.getManufacturerSpecificData(NIKON) != null
             !wantsAnother || SystemClock.elapsedRealtime() - started > 15_000
@@ -74,7 +92,7 @@ class CameraFinder(private val context: Context, private val log: (String) -> Un
     }
 
     private suspend fun scan(
-        filter: ScanFilter, mode: Int, timeoutMs: Long, accept: (ScanResult) -> Boolean,
+        filters: List<ScanFilter>, mode: Int, timeoutMs: Long, accept: (ScanResult) -> Boolean,
     ): FoundCamera? {
         val scanner = adapter?.bluetoothLeScanner ?: throw IOException("Bluetooth is off")
         val results = Channel<Result<ScanResult>>(Channel.UNLIMITED)
@@ -87,19 +105,23 @@ class CameraFinder(private val context: Context, private val log: (String) -> Un
                 results.trySend(Result.failure(IOException("Bluetooth scan failed ($error)")))
             }
         }
-        scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(mode).build(), callback)
+        scanner.startScan(filters, ScanSettings.Builder().setScanMode(mode).build(), callback)
         try {
             return withTimeoutOrNull(timeoutMs) {
                 var found: ScanResult
                 do found = results.receive().getOrThrow() while (!accept(found))
                 val wants = found.scanRecord?.getManufacturerSpecificData(NIKON)
                 log("Found a camera, looking for ${if (wants == null) "any phone" else "a known phone"}")
-                FoundCamera(found.device, found.scanRecord?.deviceName ?: found.device.name)
+                FoundCamera(found.device, nameOf(found))
             }
         } finally {
             if (adapter.isEnabled) runCatching { scanner.stopScan(callback) }
         }
     }
+
+    /** Some cameras fill up the name with zero bytes. */
+    private fun nameOf(result: ScanResult): String? =
+        (result.scanRecord?.deviceName ?: result.device.name)?.trim('\u0000', ' ')?.ifEmpty { null }
 
     fun isBonded(name: String?) = adapter?.bondedDevices.orEmpty().any { sameName(it.name, name) }
 
@@ -165,8 +187,24 @@ class CameraFinder(private val context: Context, private val log: (String) -> Un
         }
     }
 
+    enum class Match { ID, NAME, UNSURE, OTHER }
+
     companion object {
         private const val BOND_TIMEOUT_MS = 90_000L
+
+        /**
+         * Whether a camera is the paired one. It broadcasts the ID of the phone it [wanted], but
+         * that can be an earlier one, so its name counts as well. [savedName] is missing for cameras
+         * paired with an older version of the app.
+         */
+        fun match(
+            wanted: ByteArray?, name: String?, identity: PhoneIdentity, savedName: String?, bonded: () -> Boolean,
+        ): Match = when {
+            wanted != null && wanted.size >= 4 && wanted.copyOf(4).contentEquals(identity.broadcast) -> Match.ID
+            name == null -> Match.UNSURE
+            sameName(name, savedName) || (savedName == null && bonded()) -> Match.NAME
+            else -> Match.OTHER
+        }
 
         /** Bluetooth sometimes cuts a name short. */
         fun sameName(one: String?, other: String?): Boolean {

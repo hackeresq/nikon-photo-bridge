@@ -40,7 +40,7 @@ class LocationFragment : Fragment(R.layout.fragment_location) {
             if (LocationShareService.running) LocationShareService.stop(requireContext()) else askAccess.launch(ASKED)
         }
         binding.pairAgain.setOnClickListener {
-            pairings.identity = null
+            pairings.forget()
             render(LocationShareService.state.value)
         }
         binding.copyLog.setOnClickListener { copyLog() }
@@ -63,7 +63,7 @@ class LocationFragment : Fragment(R.layout.fragment_location) {
     }
 
     private fun render(state: ShareState) = with(binding) {
-        val paired = pairings.identity != null
+        val paired = pairings.paired
         val off = state.phase == SharePhase.OFF
         share.setText(
             when {

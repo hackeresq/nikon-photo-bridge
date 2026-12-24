@@ -55,12 +55,23 @@ data class ShareState(
 class PairingStore(context: Context) {
     private val prefs = context.getSharedPreferences("camera-bluetooth", Context.MODE_PRIVATE)
 
-    var identity: PhoneIdentity?
-        get() = if (prefs.contains("device")) PhoneIdentity(prefs.getInt("device", 0), prefs.getInt("nonce", 0)) else null
-        set(value) = prefs.edit {
-            clear()
-            if (value != null) putInt("device", value.device).putInt("nonce", value.nonce)
+    /** How this phone introduces itself. Never changes, as the camera may keep looking for the first one. */
+    val identity: PhoneIdentity
+        get() {
+            if (!prefs.contains("device")) {
+                val new = PhoneIdentity.create()
+                prefs.edit { putInt("device", new.device).putInt("nonce", new.nonce).putBoolean("paired", false) }
+            }
+            return PhoneIdentity(prefs.getInt("device", 0), prefs.getInt("nonce", 0))
         }
+
+    /** Older versions only saved an identity once pairing was complete. */
+    val paired: Boolean get() = prefs.getBoolean("paired", prefs.contains("device"))
+    val cameraName: String? get() = prefs.getString("camera", null)
+
+    fun pairedWith(name: String?) = prefs.edit { putBoolean("paired", true).putString("camera", name) }
+
+    fun forget() = prefs.edit { putBoolean("paired", false).remove("camera") }
 }
 
 /** Keeps sending the phone's location to the camera over Bluetooth until it is stopped. */
@@ -165,17 +176,16 @@ class LocationShareService : Service() {
 
     private suspend fun connect(): CameraConnection {
         update { it.copy(phase = SharePhase.LOOKING) }
-        val known = pairings.identity
-        if (known != null) {
-            val camera = finder.findPaired(known)
+        val identity = pairings.identity
+        if (pairings.paired) {
+            val camera = finder.findPaired(identity, pairings.cameraName)
             update { it.copy(phase = SharePhase.CONNECTING) }
-            return open(camera, known)
+            return open(camera, identity)
         }
 
         val camera = finder.findNew()
             ?: throw CameraRefused("No camera found that is ready to pair. Start pairing on the camera, then try again.")
         update { it.copy(phase = SharePhase.PAIRING) }
-        val identity = PhoneIdentity.create()
         val first = try {
             open(camera, identity)
         } catch (e: IOException) {
@@ -183,14 +193,14 @@ class LocationShareService : Service() {
         }
         if (finder.isBonded(camera.name)) {
             log("Android already knows this camera")
-            pairings.identity = identity
+            pairings.pairedWith(camera.name)
             return first
         }
         // The camera only offers the second half of pairing once this connection is closed.
         first.close()
         delay(1_500)
         finder.bond(camera.name)
-        pairings.identity = identity
+        pairings.pairedWith(camera.name)
         delay(1_000)
         return open(camera, identity)
     }

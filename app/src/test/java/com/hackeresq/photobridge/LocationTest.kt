@@ -8,6 +8,7 @@ import com.hackeresq.photobridge.location.FixHistory
 import com.hackeresq.photobridge.location.HandshakeMessage
 import com.hackeresq.photobridge.location.LocationMessage
 import com.hackeresq.photobridge.location.NikonHandshake
+import com.hackeresq.photobridge.location.PairingStore
 import com.hackeresq.photobridge.location.PhoneIdentity
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -19,6 +20,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Instant
@@ -118,6 +120,33 @@ class LocationTest {
         assertArrayEquals(byteArrayOf('M'.code.toByte(), 3, 0), message.copyOfRange(13, 16))
         assertArrayEquals(byteArrayOf(0xEA.toByte(), 7, 12, 24, 18, 30, 0), message.copyOfRange(16, 23))
         assertEquals("WGS-84", String(message, 25, 6))
+    }
+
+    @Test
+    fun recognisesThePairedCamera() {
+        val me = PhoneIdentity(0x3c3ae501, 1)
+        fun match(wanted: ByteArray?, name: String?, saved: String? = "Z5_2_1234567", bonded: Boolean = false) =
+            CameraFinder.match(wanted, name, me, saved) { bonded }
+        val other = byteArrayOf(1, 2, 3, 4, 0)
+        assertEquals(CameraFinder.Match.ID, match(me.broadcast + 0, null))
+        assertEquals("still asks for an earlier pairing", CameraFinder.Match.NAME, match(other, "Z5_2_1234567"))
+        assertEquals(CameraFinder.Match.NAME, match(null, "Z5_2_1234567"))
+        assertEquals("paired with an older version", CameraFinder.Match.NAME, match(other, "Z5_2_1", null, bonded = true))
+        assertEquals(CameraFinder.Match.OTHER, match(other, "Z8_7654321"))
+        assertEquals(CameraFinder.Match.UNSURE, match(other, null))
+    }
+
+    @Test
+    fun keepsItsIdentityWhenPairingAgain() {
+        val store = PairingStore(RuntimeEnvironment.getApplication())
+        assertFalse(store.paired)
+        val first = store.identity
+        assertFalse(store.paired)
+        store.pairedWith("Z5_2_1234567")
+        assertTrue(store.paired)
+        store.forget()
+        assertFalse(store.paired)
+        assertEquals(first, store.identity)
     }
 
     @Test
