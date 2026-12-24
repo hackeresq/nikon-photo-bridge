@@ -65,8 +65,10 @@ class LocationTest {
     fun leavesThePictureItselfAlone() {
         val original = photo("photo_plain.jpg").readBytes()
         val changed = tagged("photo_plain.jpg".also { File(folder.root, it).delete() }, fix).readBytes()
-        val headers = 2 + 2 + (original[4].toInt() and 0xFF shl 8) + (original[5].toInt() and 0xFF)
-        val picture = original.copyOfRange(headers, original.size)
+        val exif = String(original, Charsets.ISO_8859_1).indexOf("Exif\u0000\u0000") - 4
+        val length = (original[exif + 2].toInt() and 0xFF shl 8) + (original[exif + 3].toInt() and 0xFF)
+        val picture = original.copyOfRange(exif + 2 + length, original.size)
+        assertArrayEquals(original.copyOf(exif), changed.copyOf(exif))
         assertArrayEquals(picture, changed.copyOfRange(changed.size - picture.size, changed.size))
     }
 

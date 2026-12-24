@@ -1,5 +1,6 @@
 package com.hackeresq.photobridge.location
 
+import java.io.DataInputStream
 import java.io.File
 import java.io.OutputStream
 import java.nio.ByteBuffer
@@ -173,7 +174,11 @@ class ExifLocation private constructor(private val head: ByteArray, private val 
 
         /** Finds the EXIF block of a JPEG. Returns null for other files, including RAW. */
         fun read(file: File): ExifLocation? = runCatching {
-            val head = file.inputStream().use { it.readNBytes(MAX_HEAD) }
+            val head = file.inputStream().buffered().use { input ->
+                val bytes = ByteArray(minOf(file.length(), MAX_HEAD.toLong()).toInt())
+                DataInputStream(input).readFully(bytes)
+                bytes
+            }
             if (u16be(head, 0) != 0xFFD8) return null
             var at = 2
             while (at + 10 <= head.size) {
