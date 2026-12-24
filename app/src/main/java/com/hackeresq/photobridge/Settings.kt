@@ -3,6 +3,15 @@ package com.hackeresq.photobridge
 import android.content.Context
 import androidx.core.content.edit
 
+/** A Wi-Fi network the camera hosts, with where it was last seen. */
+data class CameraNetwork(
+    val ssid: String,
+    val key: String,
+    val wpa3: Boolean = false,
+    val bssid: String? = null,
+    val frequency: Int = 0,
+)
+
 data class Settings(
     val manageWifi: Boolean = true,
     val ssid: String = "",
@@ -11,6 +20,13 @@ data class Settings(
     val bssid: String? = null,
     /** Channel the camera was last seen on, in MHz. 0 when unknown. */
     val frequency: Int = 0,
+    /**
+     * The network the camera starts when asked over Bluetooth. It has another name than the one
+     * started from the camera's menu, and the camera sends its details itself.
+     */
+    val bluetoothNetwork: CameraNetwork? = null,
+    /** The camera used [bluetoothNetwork] last. */
+    val bluetoothNetworkLast: Boolean = false,
     /** Receive photos over FTP instead of fetching them from the camera. */
     val useFtp: Boolean = false,
     val ftpUser: String = "NIKON",
@@ -34,6 +50,15 @@ data class Settings(
 
     /** True on a fresh install. Phones set up before the guide existed do not need it. */
     val needsSetup: Boolean get() = !setupDone && ssid.isBlank() && ftpPassword.isBlank()
+
+    /** The networks the camera may be hosting for the app to connect directly, the likeliest first. */
+    fun directNetworks(): List<CameraNetwork> {
+        val all = listOfNotNull(bluetoothNetwork, ftpNetwork()).filter { it.ssid.isNotBlank() }.distinctBy { it.ssid }
+        return if (bluetoothNetworkLast) all else all.reversed()
+    }
+
+    /** The network from the settings screen, the only one the camera uses for FTP. */
+    fun ftpNetwork() = CameraNetwork(ssid, wifiKey, wpa3, bssid, frequency)
 
     fun transferProblem(): String? = if (useFtp) ftpProblem() ?: wifiProblem() else remoteProblem()
 
@@ -83,6 +108,13 @@ data class Settings(
                 wpa3 = p.getBoolean("wpa3", d.wpa3),
                 bssid = p.getString("bssid", null),
                 frequency = p.getInt("frequency", 0),
+                bluetoothNetwork = p.getString("btSsid", null)?.let {
+                    CameraNetwork(
+                        it, p.getString("btKey", "")!!, p.getBoolean("btWpa3", false),
+                        p.getString("btBssid", null), p.getInt("btFrequency", 0),
+                    )
+                },
+                bluetoothNetworkLast = p.getBoolean("btLast", d.bluetoothNetworkLast),
                 useFtp = p.getBoolean("useFtp", d.useFtp),
                 ftpUser = p.getString("ftpUser", d.ftpUser)!!,
                 ftpPassword = p.getString("ftpPassword", d.ftpPassword)!!,
@@ -105,6 +137,12 @@ data class Settings(
                 putBoolean("wpa3", s.wpa3)
                 putString("bssid", s.bssid)
                 putInt("frequency", s.frequency)
+                putString("btSsid", s.bluetoothNetwork?.ssid)
+                putString("btKey", s.bluetoothNetwork?.key)
+                putBoolean("btWpa3", s.bluetoothNetwork?.wpa3 == true)
+                putString("btBssid", s.bluetoothNetwork?.bssid)
+                putInt("btFrequency", s.bluetoothNetwork?.frequency ?: 0)
+                putBoolean("btLast", s.bluetoothNetworkLast)
                 putBoolean("useFtp", s.useFtp)
                 putString("ftpUser", s.ftpUser)
                 putString("ftpPassword", s.ftpPassword)
@@ -122,12 +160,35 @@ data class Settings(
         /** Remembers the camera's access point and channel so later joins are quicker. */
         fun rememberAccessPoint(context: Context, ssid: String, bssid: String?, frequency: Int) {
             val current = load(context)
-            if (current.ssid != ssid) return
-            val updated = current.copy(
-                bssid = bssid ?: current.bssid,
-                frequency = if (frequency > 0) frequency else current.frequency,
-            )
+            var updated = current.copy(bluetoothNetworkLast = current.bluetoothNetwork?.ssid == ssid)
+            if (current.ssid == ssid) {
+                updated = updated.copy(
+                    bssid = bssid ?: current.bssid,
+                    frequency = if (frequency > 0) frequency else current.frequency,
+                )
+            }
+            current.bluetoothNetwork?.takeIf { it.ssid == ssid }?.let {
+                updated = updated.copy(
+                    bluetoothNetwork = it.copy(
+                        bssid = bssid ?: it.bssid,
+                        frequency = if (frequency > 0) frequency else it.frequency,
+                    ),
+                )
+            }
             if (updated != current) save(context, updated)
+        }
+
+        /** Remembers the network the camera is about to start because it was asked to over Bluetooth. */
+        fun rememberBluetoothNetwork(context: Context, network: CameraNetwork) {
+            val current = load(context)
+            val known = current.directNetworks().firstOrNull { it.ssid == network.ssid }
+            save(
+                context,
+                current.copy(
+                    bluetoothNetwork = network.copy(bssid = known?.bssid, frequency = known?.frequency ?: 0),
+                    bluetoothNetworkLast = true,
+                ),
+            )
         }
     }
 }

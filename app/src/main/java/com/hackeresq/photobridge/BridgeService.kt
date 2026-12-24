@@ -195,9 +195,7 @@ class BridgeService : Service() {
             if (direct) CameraControl.begin(RemotePhase.JOINING_WIFI)
             link = CameraLink(
                 context = this,
-                ssid = settings.ssid,
-                passphrase = settings.wifiKey,
-                wpa3 = settings.wpa3,
+                networks = { if (direct) it.directNetworks() else listOf(it.ftpNetwork()) },
                 listener = linkListener,
                 restAfterMs = REST_AFTER_MS,
             ).also { it.start() }

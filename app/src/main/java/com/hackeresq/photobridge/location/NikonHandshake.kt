@@ -1,12 +1,14 @@
 package com.hackeresq.photobridge.location
 
 import android.annotation.SuppressLint
+import com.hackeresq.photobridge.CameraNetwork
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.SecureRandom
 import java.time.Instant
 import java.time.ZoneOffset
 import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -14,6 +16,8 @@ import kotlin.math.roundToInt
 // The handshake and message layouts in this file are adapted from nsg (Nikon Smart GPS),
 // https://github.com/hurui200320/nsg, by Rui Hu, HowenXu and contributors, licensed under the
 // GNU Affero General Public License, version 3. nsg builds on https://github.com/gkoh/furble.
+// How the Wi-Fi details are protected follows tagalong, Copyright 2026 Marcelo, licensed under the
+// Apache License, version 2.0.
 
 /** How the camera recognises this app. Kept after pairing. */
 data class PhoneIdentity(val device: Int, val nonce: Int) {
@@ -53,26 +57,67 @@ class NikonHandshake(identity: PhoneIdentity, timestamp: Long = SecureRandom().n
 
     val opening = HandshakeMessage(1, timestamp, identity.device, identity.nonce)
 
+    private var challenge: HandshakeMessage? = null
+    private var saltIndex = 0
+
     /** The answer to the camera's challenge, or null if the challenge is not a genuine one. */
     fun answer(challenge: HandshakeMessage): HandshakeMessage? {
-        val salt = SALTS.firstOrNull {
+        val index = SALTS.indexOfFirst {
             hash(it, challenge.timestamp, opening.timestamp) == (challenge.device to challenge.nonce)
-        } ?: return null
-        val (device, nonce) = hash(salt, opening.timestamp, challenge.timestamp)
+        }
+        if (index < 0) return null
+        this.challenge = challenge
+        saltIndex = index
+        val (device, nonce) = hash(SALTS[index], opening.timestamp, challenge.timestamp)
         return HandshakeMessage(3, opening.timestamp, device, nonce)
     }
 
-    private fun hash(salt: Long, first: Long, second: Long): Pair<Int, Int> {
-        var state = 0x01020304_05060708L
-        // The camera hashes the timestamps in the byte order they are sent in.
-        for (block in longArrayOf(salt, java.lang.Long.reverseBytes(first), java.lang.Long.reverseBytes(second))) {
-            val input = ByteBuffer.allocate(8).putLong(block xor state).array()
-            state = ByteBuffer.wrap(cipher.doFinal(input)).getLong()
+    /**
+     * The Wi-Fi network in the [details] the camera sent, or null if they do not make sense. They are
+     * encrypted for this connection only, with [last] being the camera's last handshake message.
+     */
+    fun wifiNetwork(details: ByteArray, last: HandshakeMessage): CameraNetwork? {
+        val challenge = challenge ?: return null
+        if (details.size < 98 || details[0].toInt() and 1 == 0) return null
+        val times = (opening.timestamp shl 32) or (challenge.timestamp and 0xFFFFFFFFL)
+        val key = chain(
+            java.lang.Long.reverseBytes(together(last)),
+            java.lang.Long.reverseBytes(together(opening)),
+            java.lang.Long.reverseBytes((times and 0xFFL.inv()) or saltIndex.toLong()),
+        )
+        fun text(from: Int, to: Int): String {
+            val cipher = Cipher.getInstance("Blowfish/CBC/NoPadding")
+            val secret = SecretKeySpec(ByteBuffer.allocate(8).putLong(key).array(), "Blowfish")
+            cipher.init(Cipher.DECRYPT_MODE, secret, IvParameterSpec(ByteArray(8)))
+            return String(cipher.doFinal(details, from, to - from), Charsets.ISO_8859_1).substringBefore('\u0000')
         }
+        val ssid = text(1, 33)
+        val password = text(33, 97)
+        val readable = (ssid + password).all { it in ' '..'~' }
+        if (!readable || ssid.isEmpty() || (password.isNotEmpty() && password.length !in 8..63)) return null
+        return CameraNetwork(ssid, password, wpa3 = details[97].toInt() == WPA3)
+    }
+
+    private fun together(message: HandshakeMessage): Long =
+        (message.nonce.toLong() shl 32) or (message.device.toLong() and 0xFFFFFFFFL)
+
+    private fun hash(salt: Long, first: Long, second: Long): Pair<Int, Int> {
+        // The camera hashes the timestamps in the byte order they are sent in.
+        val state = chain(salt, java.lang.Long.reverseBytes(first), java.lang.Long.reverseBytes(second))
         return Integer.reverseBytes((state ushr 32).toInt()) to Integer.reverseBytes(state.toInt())
     }
 
+    private fun chain(vararg blocks: Long): Long {
+        var state = 0x01020304_05060708L
+        for (block in blocks) {
+            val input = ByteBuffer.allocate(8).putLong(block xor state).array()
+            state = ByteBuffer.wrap(cipher.doFinal(input)).getLong()
+        }
+        return state
+    }
+
     private companion object {
+        const val WPA3 = 2
         val KEY = byteArrayOf(-1, -1, 0xAA.toByte(), 0x55, 0x11, 0x22, 0x33, 0)
         val SALTS = listOf(
             0x704066e4_0433d552UL, 0xed4b8fac_15f7e47bUL, 0x24471f11_8b5ea1fcUL, 0x05960c31_2b8c7f41UL,

@@ -17,6 +17,7 @@ import com.hackeresq.photobridge.BridgeService
 import com.hackeresq.photobridge.BridgeState
 import com.hackeresq.photobridge.MainActivity
 import com.hackeresq.photobridge.R
+import com.hackeresq.photobridge.Settings
 import com.hackeresq.photobridge.remote.CameraControl
 import com.hackeresq.photobridge.remote.RemotePhase
 import kotlinx.coroutines.CoroutineScope
@@ -240,7 +241,9 @@ class LocationShareService : Service() {
             wifiWanted = false
             update { it.copy(phase = SharePhase.OFF) }
             withContext(NonCancellable) {
-                runCatching { connection.turnOnWifi() }.onFailure { log("Camera Wi-Fi not turned on: ${it.message}") }
+                runCatching {
+                    connection.turnOnWifi { Settings.rememberBluetoothNetwork(this@LocationShareService, it) }
+                }.onFailure { log("Camera Wi-Fi not turned on: ${it.message}") }
             }
         }
         connection.close()

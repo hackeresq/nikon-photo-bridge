@@ -20,7 +20,8 @@ nsg (Nikon Smart GPS), by Rui Hu, HowenXu and contributors
 
 tagalong
   Apache License, version 2.0
-  The way the app asks the camera to turn on its Wi-Fi follows it.
+  Copyright 2026 Marcelo
+  The way the app asks the camera to turn on its Wi-Fi and reads its details follows it.
 
 Apache FtpServer 1.2.1 and Apache MINA 2.2.4
   Copyright The Apache Software Foundation

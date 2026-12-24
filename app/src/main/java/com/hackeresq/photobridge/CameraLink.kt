@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -36,9 +37,8 @@ import java.net.InetAddress
  */
 class CameraLink(
     private val context: Context,
-    private val ssid: String,
-    private val passphrase: String,
-    private val wpa3: Boolean,
+    /** The networks the camera may be hosting, the likeliest first. They are tried in turn. */
+    private val networks: (Settings) -> List<CameraNetwork>,
     private val listener: Listener,
     private val restAfterMs: Long? = null,
 ) {
@@ -55,9 +55,14 @@ class CameraLink(
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var stopped = true
     private var retryDelayMs = FIRST_RETRY_MS
-    @Volatile private var trustKnownAccessPoint = true
 
     // Main thread only. Times are elapsedRealtime, which keeps counting while the phone sleeps.
+    /** Networks not found at their last known access point. */
+    private val moved = mutableSetOf<String>()
+    private var current: String? = null
+    @get:VisibleForTesting val currentNetwork: String? get() = current
+    private var tried = 0
+    private var waiting: ConnectivityManager.NetworkCallback? = null
     private var searchUntil = Long.MAX_VALUE
     private var resting = false
     private var receiverRegistered = false
@@ -113,6 +118,7 @@ class CameraLink(
     private fun searchFully() {
         resting = false
         retryDelayMs = FIRST_RETRY_MS
+        tried = 0
         searchUntil = restAfterMs?.let { SystemClock.elapsedRealtime() + it } ?: Long.MAX_VALUE
     }
 
@@ -131,9 +137,10 @@ class CameraLink(
     /** Looks for the camera at least once, for up to [forMs], without leaving the resting state. */
     private fun check(forMs: Long) {
         // Without a known access point Android would show its own dialog over whatever is open.
-        if (Settings.load(context).takeIf { it.ssid == ssid }?.bssid == null) return rest()
+        if (networks(Settings.load(context)).none { it.bssid != null }) return rest()
         handler.removeCallbacksAndMessages(null)
         retryDelayMs = FIRST_RETRY_MS
+        tried = 0
         searchUntil = SystemClock.elapsedRealtime() + forMs
         request()
     }
@@ -149,17 +156,20 @@ class CameraLink(
         if (stopped) return
         release()
 
-        val known = Settings.load(context).takeIf { it.ssid == ssid }
-        val nameAccessPoint = trustKnownAccessPoint || resting || !appIsOpen()
+        val options = options()
+        val target = options.firstOrNull { it.ssid == current } ?: options.firstOrNull() ?: return
+        val ssid = target.ssid
+        current = ssid
+        val accessPoint = target.bssid?.takeIf { ssid !in moved || resting || !appIsOpen() }
         val specifier = WifiNetworkSpecifier.Builder().apply {
             setSsid(ssid)
-            if (wpa3) setWpa3Passphrase(passphrase) else setWpa2Passphrase(passphrase)
+            if (target.key.isNotEmpty()) if (target.wpa3) setWpa3Passphrase(target.key) else setWpa2Passphrase(target.key)
             // Naming the exact access point lets Android reuse the earlier approval
             // instead of asking again each time the camera wakes up.
-            known?.bssid?.takeIf { nameAccessPoint }?.let { runCatching { setBssid(MacAddress.fromString(it)) } }
+            accessPoint?.let { runCatching { setBssid(MacAddress.fromString(it)) } }
             // Checking the camera's last channel first is much quicker than scanning them all.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && known != null && known.frequency > 0) {
-                runCatching { setPreferredChannelsFrequenciesMhz(intArrayOf(known.frequency)) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && target.frequency > 0) {
+                runCatching { setPreferredChannelsFrequenciesMhz(intArrayOf(target.frequency)) }
             }
         }.build()
 
@@ -175,9 +185,10 @@ class CameraLink(
 
             override fun onAvailable(network: Network) {
                 joined = network
-                trustKnownAccessPoint = true
                 handler.post {
                     if (callback !== this) return@post
+                    waiting = null
+                    moved.remove(ssid)
                     alarms.cancel(checkAlarm)
                     searchFully()
                 }
@@ -203,31 +214,52 @@ class CameraLink(
                 BridgeState.log("Camera Wi-Fi went away")
                 listener.onLeft()
                 handler.post { if (callback === this) searchFully() }
-                scheduleRetry(this)
+                scheduleRetry(this, found = true)
             }
 
             override fun onUnavailable() {
                 if (!quiet) BridgeState.log("Camera Wi-Fi not found, will try again")
-                // The camera may use another access point for its other connection mode.
-                trustKnownAccessPoint = false
                 if (!quiet) listener.onLeft()
-                scheduleRetry(this)
+                scheduleRetry(this, found = false)
             }
         }
         callback = cb
         if (!resting) listener.onSearching()
         try {
             connectivity.requestNetwork(request, cb)
+            if (options.size > 1) {
+                waiting = cb
+                // Android can wait for a network for good, so give up in time to try the next one. Leave
+                // more time when it has to ask the user first.
+                val patience = if (accessPoint != null) KNOWN_NETWORK_MS else NEW_NETWORK_MS
+                handler.postDelayed({ if (waiting === cb && callback === cb) cb.onUnavailable() }, patience)
+            }
         } catch (e: RuntimeException) {
             BridgeState.log("Could not request camera Wi-Fi: ${e.message}")
-            scheduleRetry(cb)
+            scheduleRetry(cb, found = false)
         }
     }
 
-    private fun scheduleRetry(from: ConnectivityManager.NetworkCallback) {
+    /** Without a known access point Android would ask the user, which is best left until the app is open. */
+    private fun options(): List<CameraNetwork> {
+        val all = networks(Settings.load(context))
+        val known = all.filter { it.bssid != null }
+        return if (resting || (known.isNotEmpty() && !appIsOpen())) known else all
+    }
+
+    private fun scheduleRetry(from: ConnectivityManager.NetworkCallback, found: Boolean) {
         handler.post {
             if (stopped || callback !== from) return@post
-            if (SystemClock.elapsedRealtime() >= searchUntil) return@post rest()
+            val options = options()
+            if (!found) {
+                tried++
+                // With none of them found, the camera may be using another access point.
+                if (tried >= options.size) options.mapTo(moved) { it.ssid }
+                if (options.isNotEmpty()) {
+                    current = options[(options.indexOfFirst { it.ssid == current } + 1) % options.size].ssid
+                }
+            }
+            if (SystemClock.elapsedRealtime() >= searchUntil && tried >= options.size) return@post rest()
             val delay = retryDelayMs
             retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)
             handler.postDelayed({ request() }, delay)
@@ -237,11 +269,14 @@ class CameraLink(
     private fun release() {
         callback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
         callback = null
+        waiting = null
     }
 
     private companion object {
         const val FIRST_RETRY_MS = 500L
         const val MAX_RETRY_MS = 5_000L
+        const val KNOWN_NETWORK_MS = 15_000L
+        const val NEW_NETWORK_MS = 45_000L
         const val SCREEN_ON_SEARCH_MS = 30_000L
         const val CHECK_INTERVAL_MS = 10 * 60_000L
         const val ACTION_CHECK = "com.hackeresq.photobridge.CHECK_FOR_CAMERA"

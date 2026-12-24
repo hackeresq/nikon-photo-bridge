@@ -22,6 +22,7 @@ import android.os.ParcelUuid
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import com.hackeresq.photobridge.CameraNetwork
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -247,6 +248,7 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
     private val status = Channel<ByteArray>(Channel.UNLIMITED)
     private lateinit var gatt: BluetoothGatt
     @Volatile private var reportsWanted = false
+    private var session: Pair<NikonHandshake, HandshakeMessage>? = null
 
     override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
         if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
@@ -370,7 +372,7 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         val answer = handshake.answer(challenge)
             ?: throw CameraRefused("The camera uses a pairing method this app does not know.")
         log("Answer sent (${write(PAIR, answer.encode())})")
-        nextPairingMessage()
+        session = handshake to nextPairingMessage()
         // Cameras confirm before or after the name is sent, and some not at all.
         withTimeoutOrNull(3_000) { status.receive() }
         log("Name sent (${write(NAME, phoneName.toByteArray(Charsets.US_ASCII).copyOf(32), timeoutMs = 3_000)})")
@@ -387,9 +389,10 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
 
     /**
      * Asks the camera to turn on the Wi-Fi that remote control uses. As in tagalong, which does this
-     * with a D780, it first listens to the camera's reports and reads the Wi-Fi details.
+     * with a D780, it first listens to the camera's reports and reads the Wi-Fi details, which go to
+     * [onNetwork].
      */
-    suspend fun turnOnWifi() {
+    suspend fun turnOnWifi(onNetwork: (CameraNetwork) -> Unit) {
         reportsWanted = true
         for ((channel, confirmed) in REPORTS) {
             val kind = if (confirmed) {
@@ -403,7 +406,9 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         log("Features: ${read(FEATURES)?.hex()}")
         // The rest of the details are the Wi-Fi name and key, which do not belong in a log.
         val details = read(WIFI_DETAILS)
-        log("Wi-Fi details: ${details?.size} bytes, type ${details?.firstOrNull()}")
+        val network = session?.let { (handshake, last) -> details?.let { handshake.wifiNetwork(it, last) } }
+        log("Wi-Fi details: ${details?.size} bytes, ${if (network == null) "not understood" else "understood"}")
+        network?.let(onNetwork)
         log("Camera Wi-Fi requested (${write(CONNECTION, byteArrayOf(1), timeoutMs = 3_000)})")
         log("Connection state: ${read(CONNECTION)?.hex()}")
         val ended = withTimeoutOrNull(WIFI_START_MS) { runCatching { while (true) done.receive() }.exceptionOrNull() }

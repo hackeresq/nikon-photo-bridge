@@ -26,7 +26,7 @@ class CameraLinkTest {
     private val seen = mutableListOf<String>()
     private val link by lazy {
         CameraLink(
-            context, "Z5_2_1234", "12345678", wpa3 = false,
+            context, networks = Settings::directNetworks,
             listener = object : CameraLink.Listener {
                 override fun onSearching() { seen += "searching" }
                 override fun onJoined(network: Network, properties: LinkProperties) { seen += "joined" }
@@ -45,7 +45,7 @@ class CameraLinkTest {
     }
 
     private fun startAndRest(bssid: String? = "aa:bb:cc:dd:ee:ff") {
-        Settings.save(context, Settings(ssid = "Z5_2_1234", bssid = bssid))
+        Settings.save(context, Settings(ssid = "Z5_2_1234", wifiKey = "12345678", bssid = bssid))
         link.start()
         idle()
         assertEquals(1, requests())
@@ -104,5 +104,33 @@ class CameraLinkTest {
         startAndRest(bssid = null)
         screenOn()
         assertEquals(0, requests())
+    }
+
+    @Test
+    fun triesBothOfTheCamerasNetworks() {
+        val asked = { shadowOf(Looper.getMainLooper()).idle(); link.currentNetwork }
+        Settings.save(context, Settings(ssid = "Z5_2_1234", wifiKey = "12345678"))
+        Settings.rememberBluetoothNetwork(context, CameraNetwork("Z5_2_1234_SnapBridge", "87654321"))
+        link.start()
+        assertEquals("Z5_2_1234_SnapBridge", asked())
+        idle(Duration.ofSeconds(46))
+        assertEquals("gives up without an answer from Android", "Z5_2_1234", asked())
+        idle(Duration.ofSeconds(1))
+        notFound()
+        assertEquals("Z5_2_1234_SnapBridge", asked())
+    }
+
+    @Test
+    fun startsWithTheNetworkUsedLast() {
+        Settings.save(context, Settings(ssid = "Z5_2_1234", wifiKey = "12345678"))
+        Settings.rememberBluetoothNetwork(context, CameraNetwork("Z5_2_1234_SnapBridge", "87654321"))
+        fun names() = Settings.load(context).directNetworks().map { it.ssid }
+        assertEquals(listOf("Z5_2_1234_SnapBridge", "Z5_2_1234"), names())
+        Settings.rememberAccessPoint(context, "Z5_2_1234", "aa:bb:cc:dd:ee:ff", 2437)
+        assertEquals(listOf("Z5_2_1234", "Z5_2_1234_SnapBridge"), names())
+        assertEquals("aa:bb:cc:dd:ee:ff", Settings.load(context).bssid)
+        Settings.rememberAccessPoint(context, "Z5_2_1234_SnapBridge", "aa:bb:cc:dd:ee:00", 2412)
+        assertEquals("aa:bb:cc:dd:ee:00", Settings.load(context).directNetworks().first().bssid)
+        assertEquals("87654321", Settings.load(context).directNetworks().first().key)
     }
 }

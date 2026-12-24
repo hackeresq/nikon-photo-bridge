@@ -13,6 +13,7 @@ import com.hackeresq.photobridge.location.PhoneIdentity
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -104,6 +105,26 @@ class LocationTest {
         )
         assertNull(handshake.answer(challenge.copy(nonce = 1)))
         assertEquals(challenge, HandshakeMessage.decode(challenge.encode()))
+    }
+
+    /** The example values from tagalong's tests, which were checked against a D780. */
+    @Test
+    fun readsTheWifiDetailsFromTheCamera() {
+        val handshake = NikonHandshake(PhoneIdentity(0x33221100, 0x77665544), timestamp = 0xa8a7a6a5a4a3a2a1uL.toLong())
+        val last = HandshakeMessage(4, 0, 0x3737392d, 0x00303638)
+        val details = listOf(
+            "034b5f8fbf34dcf70b478bac8b262e9ab125abb8b459903472d05a07836e861b",
+            "58172b286764b03ff0ea84094281f8540d19718cac9635a1e714cc9ee03c3048",
+            "a2030d432fc7ab9f34da8547b16d8d31b1c82f26f1d53a1f8d4af4065368c525",
+            "0f00000000",
+        ).joinToString("").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        assertNull("before the handshake", handshake.wifiNetwork(details, last))
+        assertNotNull(
+            handshake.answer(HandshakeMessage(2, 0xb8b7b6b5b4b3b2b1uL.toLong(), 0x59e551a2uL.toInt(), 0xaa02edf2uL.toInt())),
+        )
+        assertEquals(CameraNetwork("EXAMPLE_0000000_Camera", "EXAMPLEPSK"), handshake.wifiNetwork(details, last))
+        assertNull("wrong key", handshake.wifiNetwork(details, last.copy(nonce = 1)))
+        assertNull("cut short", handshake.wifiNetwork(details.copyOf(20), last))
     }
 
     @Test

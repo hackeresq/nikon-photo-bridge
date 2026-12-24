@@ -45,7 +45,7 @@
         <item>Take a photo. It appears here as it arrives.</item>
     </string-array>
     <string-array name="remote_steps">
-        <item>If you came from Location mode, the camera\'s Wi-Fi may already be on, so skip to step 3. If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
+        <item>If you came from Location mode, the camera\'s Wi-Fi may already be on, so skip to step 4. The app then gets the name and key from the camera. If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
         <item>Still in the Network menu, open Connect to smart device, then Wi-Fi connection, and turn it on.</item>
         <item>The camera shows a Wi-Fi name and key. Check that they match the ones in this app\'s settings, then continue.</item>
         <item>Keep the camera awake while the phone joins its Wi-Fi. If Android asks to join, allow it.</item>
