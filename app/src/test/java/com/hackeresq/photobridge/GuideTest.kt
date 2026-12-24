@@ -12,6 +12,18 @@ class GuideTest {
     }
 
     @Test
+    fun followsTheWayToTheFirstPhoto() {
+        val off = UiState()
+        val searching = off.copy(running = true, wifi = WifiStatus.SEARCHING)
+        val joined = searching.copy(wifi = WifiStatus.CONNECTED)
+        assertEquals(0, Guide.firstPhotoStep(off))
+        assertEquals(1, Guide.firstPhotoStep(searching))
+        assertEquals(2, Guide.firstPhotoStep(joined))
+        assertEquals(3, Guide.firstPhotoStep(joined.copy(cameraConnected = true)))
+        assertNull(Guide.firstPhotoStep(joined.copy(serverError = "port in use")))
+    }
+
+    @Test
     fun followsTheFtpConnection() {
         val searching = UiState(running = true, wifi = WifiStatus.SEARCHING)
         assertNull(Guide.transferStep(searching.copy(running = false)))

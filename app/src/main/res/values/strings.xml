@@ -75,6 +75,13 @@
     <string name="setup_next">Next</string>
     <string name="setup_done">Done</string>
     <!-- The order must match SetupActivity.Step. -->
+    <!-- Shown after setup until the first photo arrives. The order must match Guide.firstPhotoStep. -->
+    <string-array name="first_photo_steps">
+        <item>Tap Start bridge. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
+        <item>Keep the camera on, with its Wi-Fi name and key showing, while the phone joins its Wi-Fi.</item>
+        <item>In the camera\'s FTP profile, enter the details shown below. Then connect with that profile.</item>
+        <item>On the camera, under Connect to FTP server, open Options and turn on Auto upload. For quick transfers, upload only the JPEG of RAW + JPEG photos. Then take a photo.</item>
+    </string-array>
     <string-array name="setup_titles">
         <item>Welcome to Photo Bridge</item>
         <item>Set up the camera</item>
@@ -86,8 +93,8 @@
         <item>Photos you take can appear on this phone seconds later, sent over the camera\'s own Wi-Fi. You only need to set this up once.\n\nHave your camera next to you, switched on. The menu names here are from the Nikon Z5II and may differ slightly on other cameras.</item>
         <item>1. On the camera, open the Network menu, then Connect to FTP server, then Network settings.\n\n2. Create a new profile and choose a direct connection, so the camera makes its own Wi-Fi network.\n\n3. The camera shows a Wi-Fi name and key. Leave them on the screen and tap Next.</item>
         <item>Choose the camera\'s network or type its name, then enter the key the camera shows.</item>
-        <item>These are the login the camera uses to send photos to this phone. Make up a password, then enter the same username, password and port in the camera\'s profile. Capital letters matter.</item>
-        <item>1. Tap Done, then Start bridge. If Android asks to join the camera\'s Wi-Fi, allow it.\n\n2. Once joined, the app shows a server address. Enter it in the camera\'s FTP profile, with server type FTP.\n\n3. On the camera, under Connect to FTP server, open Options and turn on Auto upload. For quick transfers, choose to upload only the JPEG of RAW + JPEG photos.\n\n4. Take a photo. It should appear in the app.\n\nYou can change all of this later with the gear icon.</item>
+        <item>The camera uses this login to send photos to this phone. Make up a password. You will enter these on the camera at the end, and the app shows them to you again then.</item>
+        <item>The app now has what it needs. What is left is to connect the camera and finish its FTP profile.\n\nTap Done, then Start bridge. The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the gear icon.</item>
     </string-array>
     <string name="version">Photo Bridge %1$s</string>
 </resources>

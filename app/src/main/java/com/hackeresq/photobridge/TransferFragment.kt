@@ -45,6 +45,8 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
         binding.startStop.setOnClickListener {
             if (BridgeState.state.value.running) {
                 BridgeService.stop(requireContext())
+            } else if (Settings.load(requireContext()).awaitingFirstPhoto) {
+                start() // the steps are already on this screen
             } else {
                 InstructionsDialog.showOrContinue(this, R.array.transfer_steps)
             }
@@ -95,9 +97,12 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
         }
         statusCount.text = "Received this session: ${state.received}"
 
-        val step = Guide.transferStep(state)
+        val settings = Settings.load(requireContext())
+        val firstTime = settings.awaitingFirstPhoto
+        val steps = if (firstTime) R.array.first_photo_steps else R.array.transfer_steps
+        val step = if (firstTime) Guide.firstPhotoStep(state) else Guide.transferStep(state)
         guide.visibility = if (step == null) View.GONE else View.VISIBLE
-        if (step != null) guide.text = Guide.format(resources.getStringArray(R.array.transfer_steps).toList(), step)
+        if (step != null) guide.text = Guide.format(resources.getStringArray(steps).toList(), step)
 
         // Once photos arrive the camera is clearly set up, so its details are only in the way.
         val photosArriving = state.uploading != null || state.received > 0
@@ -105,6 +110,8 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
         cameraAddress.text = "Server address: ${state.phoneIp ?: "(shown once Wi-Fi is joined)"}"
         cameraPort.text = "Port: ${state.ftpPort}"
         cameraLogin.text = "Server type: FTP   Username: ${state.ftpUser}"
+        cameraPassword.text = "Password: ${settings.ftpPassword}"
+        cameraPassword.visibility = if (firstTime) View.VISIBLE else View.GONE
 
         lastCard.visibility = if (state.lastUri != null || state.uploading != null) View.VISIBLE else View.GONE
         lastTitle.setText(if (state.uploading != null) R.string.receiving else R.string.section_last)

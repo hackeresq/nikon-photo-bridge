@@ -231,6 +231,8 @@ class BridgeService : Service() {
         try {
             val uri = gallery.finish(file)
             if (uri != null) {
+                val settings = Settings.load(this)
+                if (settings.awaitingFirstPhoto) Settings.save(this, settings.copy(awaitingFirstPhoto = false))
                 BridgeState.log("Saved ${file.name} (${file.length() / 1024} KB)")
                 BridgeState.update {
                     it.finished(file).copy(received = it.received + 1, lastName = file.name, lastUri = uri)

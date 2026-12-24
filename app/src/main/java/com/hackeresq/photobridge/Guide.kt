@@ -22,6 +22,15 @@ object Guide {
     internal fun line(index: Int, step: String, current: Int): String =
         if (index < current) "${index + 1}. $step (done)" else "${index + 1}. $step"
 
+    /** Which of the steps between finishing setup and the first photo the user is on. */
+    fun firstPhotoStep(state: UiState): Int? = when {
+        state.serverError != null -> null
+        !state.running -> 0
+        state.cameraConnected -> 3
+        state.wifi == WifiStatus.SEARCHING -> 1
+        else -> 2
+    }
+
     /** Which of the FTP steps the user is on, or null once the camera is connected. */
     fun transferStep(state: UiState): Int? = when {
         !state.running || state.cameraConnected || state.serverError != null -> null

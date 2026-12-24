@@ -22,6 +22,8 @@ data class Settings(
     val skipInstructions: Boolean = false,
     /** The setup guide was finished or skipped. */
     val setupDone: Boolean = false,
+    /** Setup was finished but no photo has arrived since, so the camera may still need setting up. */
+    val awaitingFirstPhoto: Boolean = false,
 ) {
     /** The folder photos are saved in, relative to the phone's shared storage. */
     val photoFolder: String get() = "$storageBase/$storageFolder"
@@ -85,6 +87,7 @@ data class Settings(
                 storageFolder = p.getString("storageFolder", d.storageFolder)!!,
                 skipInstructions = p.getBoolean("skipInstructions", d.skipInstructions),
                 setupDone = p.getBoolean("setupDone", d.setupDone),
+                awaitingFirstPhoto = p.getBoolean("awaitingFirstPhoto", d.awaitingFirstPhoto),
             )
         }
 
@@ -104,6 +107,7 @@ data class Settings(
                 putString("storageFolder", s.storageFolder)
                 putBoolean("skipInstructions", s.skipInstructions)
                 putBoolean("setupDone", s.setupDone)
+                putBoolean("awaitingFirstPhoto", s.awaitingFirstPhoto)
             }
         }
 

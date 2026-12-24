@@ -167,6 +167,7 @@ class ScreensTest {
         assertNull(saved.transferProblem())
         assertEquals("NIKON", saved.ftpUser)
         assertFalse(saved.needsSetup)
+        assertTrue(saved.awaitingFirstPhoto)
     }
 
     @Test
@@ -197,6 +198,30 @@ class ScreensTest {
         val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         assertEquals("Photo Bridge $version", page.get().findViewById<TextView>(R.id.version).text.toString())
+    }
+
+    @Test
+    fun keepsTheLastSetupStepsOnScreenUntilAPhotoArrives() {
+        val ready = Settings(ssid = "Z5_2_1234", wifiKey = "12345678", ftpPassword = "secret", setupDone = true)
+        Settings.save(context, ready.copy(awaitingFirstPhoto = true))
+        BridgeState.update { UiState() }
+        open()
+        try {
+            assertEquals(View.VISIBLE, on<View>(R.id.guide).visibility)
+            assertTrue(on<TextView>(R.id.guide).text.contains("Auto upload"))
+
+            BridgeState.update { it.copy(running = true, wifi = WifiStatus.CONNECTED) }
+            idle()
+            assertEquals("Password: secret", on<TextView>(R.id.cameraPassword).text.toString())
+            assertEquals(View.VISIBLE, on<View>(R.id.cameraPassword).visibility)
+
+            Settings.save(context, ready)
+            BridgeState.update { it.copy(cameraConnected = true, received = 1) }
+            idle()
+            assertEquals(View.GONE, on<View>(R.id.guide).visibility)
+        } finally {
+            BridgeState.update { UiState() }
+        }
     }
 
     @Test

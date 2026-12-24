@@ -72,16 +72,18 @@ class SetupActivity : AppCompatActivity() {
             return
         }
         Settings.save(this, entered)
-        if (step == Step.FINISH) leave() else moveTo(Step.entries[step.ordinal + 1])
+        if (step == Step.FINISH) leave(finished = true) else moveTo(Step.entries[step.ordinal + 1])
     }
 
     private fun goBack() {
-        if (step == Step.WELCOME) leave() else moveTo(Step.entries[step.ordinal - 1])
+        if (step == Step.WELCOME) leave(finished = false) else moveTo(Step.entries[step.ordinal - 1])
     }
 
     /** Finished or skipped: either way, do not start it by itself again. */
-    private fun leave() {
-        Settings.save(this, Settings.load(this).copy(setupDone = true))
+    private fun leave(finished: Boolean) {
+        val saved = Settings.load(this)
+        // The main screen takes over with the steps that need the bridge to be running.
+        Settings.save(this, saved.copy(setupDone = true, awaitingFirstPhoto = finished || saved.awaitingFirstPhoto))
         finish()
     }
 
