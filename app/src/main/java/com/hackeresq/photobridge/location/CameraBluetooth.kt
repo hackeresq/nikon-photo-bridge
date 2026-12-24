@@ -1,0 +1,335 @@
+package com.hackeresq.photobridge.location
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.ParcelUuid
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import java.util.UUID
+
+/** The camera turned something down, or pairing did not work out. Trying again needs the user. */
+class CameraRefused(message: String) : Exception(message)
+
+private fun uuid(short: String) = UUID.fromString("0000$short-3dd4-4255-8d62-6dc7b9bd5561")
+private val SERVICE = uuid("de00")
+private val PAIR = uuid("2000")
+private val NAME = uuid("2002")
+private val CONNECTION = uuid("2005")
+private val LOCATION = uuid("2007")
+private val STATUS = uuid("2008")
+private val SUBSCRIPTION = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+private const val NIKON = 0x0399
+
+class FoundCamera(val device: BluetoothDevice, val name: String?)
+
+/** Finds and pairs the camera. Callers hold the Bluetooth and location permissions. */
+@SuppressLint("MissingPermission")
+class CameraFinder(private val context: Context, private val log: (String) -> Unit) {
+    private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
+
+    val switchedOn: Boolean get() = adapter?.isEnabled == true
+
+    /** Waits for the camera this phone is paired with, using little power after the first minute. */
+    suspend fun findPaired(identity: PhoneIdentity): FoundCamera {
+        val filter = ScanFilter.Builder().setManufacturerData(NIKON, identity.broadcast).build()
+        scan(filter, ScanSettings.SCAN_MODE_LOW_LATENCY, 60_000) { true }?.let { return it }
+        log("Camera not seen yet, still looking with less power")
+        while (true) {
+            // Android quietly demotes scans that run for half an hour, so start a new one before that.
+            scan(filter, ScanSettings.SCAN_MODE_LOW_POWER, 20 * 60_000) { true }?.let { return it }
+        }
+    }
+
+    /** Looks for a camera that is ready to pair. */
+    suspend fun findNew(): FoundCamera? {
+        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
+        val started = SystemClock.elapsedRealtime()
+        return scan(filter, ScanSettings.SCAN_MODE_LOW_LATENCY, 60_000) { result ->
+            // A camera asking for another phone may still accept this one, but prefer one that is not.
+            val wantsAnother = result.scanRecord?.getManufacturerSpecificData(NIKON) != null
+            !wantsAnother || SystemClock.elapsedRealtime() - started > 15_000
+        }
+    }
+
+    private suspend fun scan(
+        filter: ScanFilter, mode: Int, timeoutMs: Long, accept: (ScanResult) -> Boolean,
+    ): FoundCamera? {
+        val scanner = adapter?.bluetoothLeScanner ?: throw IOException("Bluetooth is off")
+        val results = Channel<Result<ScanResult>>(Channel.UNLIMITED)
+        val callback = object : ScanCallback() {
+            override fun onScanResult(type: Int, result: ScanResult) {
+                results.trySend(Result.success(result))
+            }
+
+            override fun onScanFailed(error: Int) {
+                results.trySend(Result.failure(IOException("Bluetooth scan failed ($error)")))
+            }
+        }
+        scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(mode).build(), callback)
+        try {
+            return withTimeoutOrNull(timeoutMs) {
+                var found: ScanResult
+                do found = results.receive().getOrThrow() while (!accept(found))
+                val wants = found.scanRecord?.getManufacturerSpecificData(NIKON)
+                log("Found a camera, looking for ${if (wants == null) "any phone" else "a known phone"}")
+                FoundCamera(found.device, found.scanRecord?.deviceName ?: found.device.name)
+            }
+        } finally {
+            if (adapter.isEnabled) runCatching { scanner.stopScan(callback) }
+        }
+    }
+
+    fun isBonded(name: String?) = adapter?.bondedDevices.orEmpty().any { sameName(it.name, name) }
+
+    /**
+     * Pairs in Android's own Bluetooth settings. The camera does this under a second address that
+     * only shows up after the handshake, so it has to be looked for by name.
+     */
+    suspend fun bond(name: String?) {
+        val adapter = adapter ?: throw IOException("Bluetooth is off")
+        val events = Channel<Intent>(Channel.UNLIMITED)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                events.trySend(intent)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothDevice.ACTION_NAME_CHANGED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        try {
+            adapter.startDiscovery()
+            var camera: BluetoothDevice? = null
+            val done = withTimeoutOrNull(BOND_TIMEOUT_MS) {
+                while (true) {
+                    val event = events.receive()
+                    val device = IntentCompat.getParcelableExtra(
+                        event, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java,
+                    )
+                    when (event.action) {
+                        BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (camera == null) {
+                            delay(1_000)
+                            adapter.startDiscovery()
+                        }
+                        BluetoothDevice.ACTION_BOND_STATE_CHANGED -> if (device == camera && device != null) {
+                            when (event.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)) {
+                                BluetoothDevice.BOND_BONDED -> return@withTimeoutOrNull
+                                BluetoothDevice.BOND_NONE -> throw CameraRefused(
+                                    "Pairing was not confirmed. Try again, and accept the code on both the phone and the camera.",
+                                )
+                            }
+                        }
+                        else -> {
+                            val seen = event.getStringExtra(BluetoothDevice.EXTRA_NAME) ?: device?.name
+                            if (camera == null && device != null && sameName(seen, name)) {
+                                log("Camera is ready to pair")
+                                camera = device
+                                adapter.cancelDiscovery()
+                                if (device.bondState == BluetoothDevice.BOND_BONDED) return@withTimeoutOrNull
+                                if (!device.createBond()) throw IOException("Android could not start pairing")
+                            }
+                        }
+                    }
+                }
+            }
+            if (done == null) throw CameraRefused("Pairing took too long. Start pairing on the camera again.")
+            log("Paired")
+        } finally {
+            adapter.cancelDiscovery()
+            context.unregisterReceiver(receiver)
+        }
+    }
+
+    companion object {
+        private const val BOND_TIMEOUT_MS = 90_000L
+
+        /** Bluetooth sometimes cuts a name short. */
+        fun sameName(one: String?, other: String?): Boolean {
+            if (one.isNullOrBlank() || other.isNullOrBlank()) return false
+            val (short, long) = listOf(one.trim().lowercase(), other.trim().lowercase()).sortedBy { it.length }
+            return short == long || (short.length >= 4 && long.startsWith(short))
+        }
+    }
+}
+
+/** An open Bluetooth connection to the camera. Every call fails with an IOException once it drops. */
+@SuppressLint("MissingPermission")
+class CameraConnection private constructor(private val log: (String) -> Unit) : BluetoothGattCallback() {
+    private class Done(val what: Any, val status: Int)
+
+    private val done = Channel<Done>(Channel.UNLIMITED)
+    private val pairing = Channel<ByteArray>(Channel.UNLIMITED)
+    private val status = Channel<ByteArray>(Channel.UNLIMITED)
+    private lateinit var gatt: BluetoothGatt
+
+    override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+        if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
+            done.trySend(Done(CONNECT, status))
+        } else {
+            val reason = IOException("The camera disconnected ($status)")
+            listOf(done, pairing, this.status).forEach { it.close(reason) }
+        }
+    }
+
+    override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+        done.trySend(Done(MTU, status))
+    }
+
+    override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+        done.trySend(Done(SERVICES, status))
+    }
+
+    override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+        done.trySend(Done(SUBSCRIPTION, status))
+    }
+
+    override fun onCharacteristicWrite(gatt: BluetoothGatt, target: BluetoothGattCharacteristic, status: Int) {
+        done.trySend(Done(target.uuid, status))
+    }
+
+    override fun onCharacteristicChanged(gatt: BluetoothGatt, source: BluetoothGattCharacteristic, value: ByteArray) {
+        when (source.uuid) {
+            PAIR -> pairing.trySend(value)
+            STATUS -> status.trySend(value)
+        }
+    }
+
+    @Deprecated("Only called before Android 13")
+    @Suppress("DEPRECATION")
+    override fun onCharacteristicChanged(gatt: BluetoothGatt, source: BluetoothGattCharacteristic) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) onCharacteristicChanged(gatt, source, source.value.copyOf())
+    }
+
+    /** Waits for [what] to finish. Late answers to earlier steps are skipped. */
+    private suspend fun finished(what: Any, timeoutMs: Long = 10_000): Int? = withTimeoutOrNull(timeoutMs) {
+        var next: Done
+        do next = done.receive() while (next.what != what)
+        next.status
+    }
+
+    private fun target(uuid: UUID): BluetoothGattCharacteristic =
+        gatt.getService(SERVICE)?.getCharacteristic(uuid)
+            ?: throw CameraRefused("This camera does not offer what the app needs over Bluetooth.")
+
+    private suspend fun prepare() {
+        finished(CONNECT, 20_000) ?: throw IOException("The camera did not answer")
+        gatt.requestMtu(517)
+        finished(MTU)
+        gatt.discoverServices()
+        if (finished(SERVICES) != BluetoothGatt.GATT_SUCCESS) throw IOException("The camera did not answer")
+        subscribe(PAIR, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)
+        subscribe(STATUS, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+    }
+
+    private suspend fun subscribe(uuid: UUID, kind: ByteArray) {
+        val source = target(uuid)
+        gatt.setCharacteristicNotification(source, true)
+        val descriptor = source.getDescriptor(SUBSCRIPTION) ?: throw IOException("Unexpected answer from the camera")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeDescriptor(descriptor, kind)
+        } else {
+            @Suppress("DEPRECATION")
+            descriptor.value = kind
+            @Suppress("DEPRECATION")
+            gatt.writeDescriptor(descriptor)
+        }
+        val result = finished(SUBSCRIPTION)
+        if (result != BluetoothGatt.GATT_SUCCESS) throw IOException("The camera did not answer ($result)")
+    }
+
+    /** Returns the camera's answer, or null if there was none. */
+    private suspend fun write(uuid: UUID, bytes: ByteArray, timeoutMs: Long = 10_000): Int? {
+        val target = target(uuid)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(target, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+        } else {
+            @Suppress("DEPRECATION")
+            target.value = bytes
+            @Suppress("DEPRECATION")
+            gatt.writeCharacteristic(target)
+        }
+        return finished(uuid, timeoutMs)
+    }
+
+    /** Introduces this phone. Needed on every connection before the camera accepts anything. */
+    suspend fun introduce(identity: PhoneIdentity, phoneName: String) {
+        val handshake = NikonHandshake(identity)
+        val opening = write(PAIR, handshake.opening.encode())
+        log("Introduction sent ($opening)")
+        if (opening != BluetoothGatt.GATT_SUCCESS) {
+            throw CameraRefused("The camera did not recognise this phone. Pair again to fix this.")
+        }
+        val challenge = nextPairingMessage()
+        val answer = handshake.answer(challenge)
+            ?: throw CameraRefused("The camera uses a pairing method this app does not know.")
+        log("Answer sent (${write(PAIR, answer.encode())})")
+        nextPairingMessage()
+        // Cameras confirm before or after the name is sent, and some not at all.
+        withTimeoutOrNull(3_000) { status.receive() }
+        log("Name sent (${write(NAME, phoneName.toByteArray(Charsets.US_ASCII).copyOf(32), timeoutMs = 3_000)})")
+    }
+
+    private suspend fun nextPairingMessage(): HandshakeMessage =
+        withTimeoutOrNull(10_000) { pairing.receive() }?.let(HandshakeMessage::decode)
+            ?: throw IOException("The camera stopped answering")
+
+    suspend fun send(fix: Fix) {
+        val result = write(LOCATION, LocationMessage.encode(fix)) ?: throw IOException("The camera stopped answering")
+        if (result != BluetoothGatt.GATT_SUCCESS) throw LocationRejected(result)
+    }
+
+    /** Asks the camera to turn on the Wi-Fi that remote control uses. */
+    suspend fun turnOnWifi() = log("Camera Wi-Fi requested (${write(CONNECTION, byteArrayOf(1), timeoutMs = 3_000)})")
+
+    fun close() {
+        gatt.disconnect()
+        gatt.close()
+    }
+
+    companion object {
+        private const val CONNECT = "connect"
+        private const val MTU = "mtu"
+        private const val SERVICES = "services"
+
+        suspend fun open(context: Context, device: BluetoothDevice, log: (String) -> Unit): CameraConnection {
+            val connection = CameraConnection(log)
+            connection.gatt = device.connectGatt(context, false, connection, BluetoothDevice.TRANSPORT_LE)
+                ?: throw IOException("Bluetooth is off")
+            try {
+                connection.prepare()
+                log("Connected")
+                return connection
+            } catch (e: Exception) {
+                connection.close()
+                throw e
+            }
+        }
+    }
+}
+
+/** The camera is connected but does not take locations, usually because pairing is incomplete. */
+class LocationRejected(val status: Int) : IOException("The camera did not accept the location ($status)")

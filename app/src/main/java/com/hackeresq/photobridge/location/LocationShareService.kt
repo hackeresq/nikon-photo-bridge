@@ -1,0 +1,287 @@
+package com.hackeresq.photobridge.location
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.location.LocationListener
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.edit
+import com.hackeresq.photobridge.BridgeService
+import com.hackeresq.photobridge.BridgeState
+import com.hackeresq.photobridge.MainActivity
+import com.hackeresq.photobridge.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+enum class SharePhase { OFF, LOOKING, CONNECTING, PAIRING, SHARING }
+
+data class ShareState(
+    val phase: SharePhase = SharePhase.OFF,
+    /** Why sharing stopped, if it was not the user's doing. */
+    val problem: String? = null,
+    /** Milliseconds since 1970, or null if nothing was sent since sharing started. */
+    val lastSent: Long? = null,
+    val log: List<String> = emptyList(),
+)
+
+/** The phone's pairing with the camera's Bluetooth, separate from everything Wi-Fi. */
+class PairingStore(context: Context) {
+    private val prefs = context.getSharedPreferences("camera-bluetooth", Context.MODE_PRIVATE)
+
+    var identity: PhoneIdentity?
+        get() = if (prefs.contains("device")) PhoneIdentity(prefs.getInt("device", 0), prefs.getInt("nonce", 0)) else null
+        set(value) = prefs.edit {
+            clear()
+            if (value != null) putInt("device", value.device).putInt("nonce", value.nonce)
+        }
+}
+
+/** Keeps sending the phone's location to the camera over Bluetooth until it is stopped. */
+class LocationShareService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val phone by lazy { PhoneLocation(this) }
+    private val pairings by lazy { PairingStore(this) }
+    private val finder by lazy { CameraFinder(this, ::log) }
+    private var sharing: Job? = null
+    private var updates: Job? = null
+    @Volatile private var wifiWanted = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            wifiWanted = intent.getBooleanExtra(EXTRA_TURN_ON_WIFI, false)
+            sharing?.cancel() ?: stopSelf()
+        } else if (sharing?.isActive != true) {
+            startSharing()
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        update { it.copy(phase = SharePhase.OFF) }
+        super.onDestroy()
+    }
+
+    private fun startSharing() {
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, getString(R.string.channel_location), NotificationManager.IMPORTANCE_LOW),
+        )
+        try {
+            ServiceCompat.startForeground(
+                this, NOTIFICATION_ID, notification(SharePhase.LOOKING),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+        } catch (e: RuntimeException) {
+            update { ShareState(problem = "Android did not allow sharing to start: ${e.message}") }
+            stopSelf()
+            return
+        }
+        update { ShareState(phase = SharePhase.LOOKING) }
+        updates?.cancel()
+        updates = scope.launch {
+            state.map { it.phase }.distinctUntilChanged().collect { phase ->
+                if (phase != SharePhase.OFF) {
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(phase))
+                }
+            }
+        }
+        sharing = scope.launch {
+            var problem: String? = null
+            try {
+                if (BridgeState.state.value.running) BridgeService.stop(this@LocationShareService)
+                BridgeState.state.first { !it.running }
+                share()
+            } catch (e: CameraRefused) {
+                problem = e.message
+            } catch (e: SecurityException) {
+                problem = "Bluetooth or location access was taken away."
+            }
+            problem?.let(::log)
+            update { it.copy(phase = SharePhase.OFF, problem = problem) }
+        }.also { job ->
+            // Sharing may already have been started again by the time this one has let go of the camera.
+            job.invokeOnCompletion { if (sharing === job || sharing == null) stopSelf() }
+        }
+    }
+
+    private suspend fun share() {
+        var rejected = 0
+        while (true) {
+            try {
+                val connection = connect()
+                try {
+                    sendUntilDisconnected(connection) { rejected = 0 }
+                } finally {
+                    leave(connection)
+                }
+            } catch (e: LocationRejected) {
+                log(e.message.orEmpty())
+                // The camera sometimes needs a fresh connection before it takes a location.
+                if (++rejected == MAX_REJECTED) {
+                    throw CameraRefused(
+                        "The camera does not accept a location. Remove the camera in Android's Bluetooth settings, then pair again.",
+                    )
+                }
+            } catch (e: IOException) {
+                log(e.message.orEmpty())
+            }
+            update { it.copy(phase = SharePhase.LOOKING) }
+            delay(RETRY_MS)
+        }
+    }
+
+    private suspend fun connect(): CameraConnection {
+        update { it.copy(phase = SharePhase.LOOKING) }
+        val known = pairings.identity
+        if (known != null) {
+            val camera = finder.findPaired(known)
+            update { it.copy(phase = SharePhase.CONNECTING) }
+            return open(camera, known)
+        }
+
+        val camera = finder.findNew()
+            ?: throw CameraRefused("No camera found that is ready to pair. Start pairing on the camera, then try again.")
+        update { it.copy(phase = SharePhase.PAIRING) }
+        val identity = PhoneIdentity.create()
+        val first = try {
+            open(camera, identity)
+        } catch (e: IOException) {
+            throw CameraRefused("${e.message}. Start pairing on the camera again.")
+        }
+        if (finder.isBonded(camera.name)) {
+            log("Android already knows this camera")
+            pairings.identity = identity
+            return first
+        }
+        // The camera only offers the second half of pairing once this connection is closed.
+        first.close()
+        delay(1_500)
+        finder.bond(camera.name)
+        pairings.identity = identity
+        delay(1_000)
+        return open(camera, identity)
+    }
+
+    private suspend fun open(camera: FoundCamera, identity: PhoneIdentity): CameraConnection {
+        val connection = CameraConnection.open(this, camera.device, ::log)
+        try {
+            connection.introduce(identity, "PhotoBridge")
+            return connection
+        } catch (e: Exception) {
+            connection.close()
+            throw e
+        }
+    }
+
+    private suspend fun sendUntilDisconnected(connection: CameraConnection, onSent: () -> Unit) {
+        val fixes = Channel<Fix>(Channel.CONFLATED)
+        val listener = LocationListener { fixes.trySend(it.toFix()) }
+        phone.follow(listener, SEND_INTERVAL_MS, precise = true)
+        try {
+            var latest = phone.last()?.takeIf { System.currentTimeMillis() - it.time < RECENT_MS }
+            while (true) {
+                val fix = latest
+                if (fix != null) {
+                    // Sending also shows whether the camera is still there, so repeat it when standing still.
+                    connection.send(fix.copy(time = System.currentTimeMillis()))
+                    onSent()
+                    update { it.copy(phase = SharePhase.SHARING, lastSent = System.currentTimeMillis()) }
+                }
+                latest = withTimeoutOrNull(SEND_INTERVAL_MS * 2) { fixes.receive() } ?: latest
+            }
+        } finally {
+            phone.unfollow(listener)
+        }
+    }
+
+    /** Runs when the user stops sharing as well, so nothing here may wait on the cancelled job. */
+    private suspend fun leave(connection: CameraConnection) {
+        if (wifiWanted) {
+            wifiWanted = false
+            withContext(NonCancellable) {
+                runCatching { connection.turnOnWifi() }.onFailure { log("Camera Wi-Fi not turned on: ${it.message}") }
+            }
+        }
+        connection.close()
+    }
+
+    private fun notification(phase: SharePhase): Notification {
+        val open = PendingIntent.getActivity(
+            this, 4, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stop = PendingIntent.getService(this, 5, stopIntent(this, false), PendingIntent.FLAG_IMMUTABLE)
+        val title = if (phase == SharePhase.SHARING) R.string.share_active else R.string.share_waiting
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_bridge)
+            .setContentTitle(getString(title))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .addAction(0, getString(R.string.share_stop), stop)
+            .build()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "location"
+        private const val NOTIFICATION_ID = 3
+        private const val ACTION_STOP = "com.hackeresq.photobridge.STOP_SHARING"
+        private const val EXTRA_TURN_ON_WIFI = "turnOnWifi"
+        private const val SEND_INTERVAL_MS = 30_000L
+        private const val RECENT_MS = 2 * 60_000L
+        private const val RETRY_MS = 2_000L
+        private const val MAX_REJECTED = 3
+        private const val MAX_LOG_LINES = 40
+        private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+        private val _state = MutableStateFlow(ShareState())
+        val state: StateFlow<ShareState> = _state
+
+        internal fun update(change: (ShareState) -> ShareState) = _state.update(change)
+
+        // Leaves out the location itself, as this log is meant to be shared when something fails.
+        private fun log(message: String) = update {
+            it.copy(log = (it.log + "${LocalTime.now().format(clock)}  $message").takeLast(MAX_LOG_LINES))
+        }
+
+        val running: Boolean get() = _state.value.phase != SharePhase.OFF
+
+        fun start(context: Context) {
+            context.startForegroundService(Intent(context, LocationShareService::class.java))
+        }
+
+        /** With [turnOnWifi], first asks the camera to turn on the Wi-Fi that remote control uses. */
+        fun stop(context: Context, turnOnWifi: Boolean = false) {
+            if (running) context.startService(stopIntent(context, turnOnWifi))
+        }
+
+        private fun stopIntent(context: Context, turnOnWifi: Boolean) =
+            Intent(context, LocationShareService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_TURN_ON_WIFI, turnOnWifi)
+    }
+}

@@ -1,12 +1,15 @@
 package com.hackeresq.photobridge
 
+import android.Manifest
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import com.hackeresq.photobridge.location.PhoneLocation
 import android.view.View
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -20,6 +23,13 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
     private val wifi = WifiFields(this)
     private lateinit var ftp: FtpFields
+    private val askLocation =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (!PhoneLocation(this).allowed()) {
+                binding.tagLocation.isChecked = false
+                Toast.makeText(this, R.string.tag_location_denied, Toast.LENGTH_LONG).show()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -38,6 +48,13 @@ class SettingsActivity : AppCompatActivity() {
             binding.addTile.setOnClickListener { addTile() }
         } else {
             binding.addTile.visibility = View.GONE
+        }
+        binding.tagLocation.setOnClickListener {
+            if (binding.tagLocation.isChecked && !PhoneLocation(this).allowed()) {
+                askLocation.launch(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                )
+            }
         }
         binding.runSetup.setOnClickListener {
             startActivity(Intent(this, SetupActivity::class.java))
@@ -74,6 +91,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.storageBase.check(if (s.storageBase == Settings.PICTURES) R.id.basePictures else R.id.baseDcim)
         binding.storageFolder.setText(s.storageFolder)
         binding.skipInstructions.isChecked = s.skipInstructions
+        binding.tagLocation.isChecked = s.tagLocation
     }
 
     /** What is on screen. Fields showing an error keep their last saved value. */
@@ -86,6 +104,7 @@ class SettingsActivity : AppCompatActivity() {
             storageBase = selectedBase(),
             storageFolder = folder.takeIf { Settings.folderProblem(it) == null } ?: saved.storageFolder,
             skipInstructions = binding.skipInstructions.isChecked,
+            tagLocation = binding.tagLocation.isChecked,
         )
     }
 

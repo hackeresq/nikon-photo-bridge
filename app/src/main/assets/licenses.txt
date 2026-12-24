@@ -12,6 +12,12 @@ libgphoto2 2.5.34 and libgphoto2_port, by the gPhoto project
   libgp_ptp2.so and libgp_ptpip.so. Photo Bridge's source and build files let you
   rebuild the app with a changed version of them.
 
+nsg (Nikon Smart GPS), by Rui Hu, HowenXu and contributors
+  GNU Affero General Public License, version 3
+  Source: https://github.com/hurui200320/nsg
+  The Bluetooth handshake and location message are adapted from it. nsg builds on
+  furble, https://github.com/gkoh/furble.
+
 Apache FtpServer 1.2.1 and Apache MINA 2.2.4
   Copyright The Apache Software Foundation
   Apache License 2.0 (full text below)

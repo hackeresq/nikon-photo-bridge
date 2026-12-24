@@ -44,14 +44,14 @@
         <item>Take a photo. It appears here as it arrives.</item>
     </string-array>
     <string-array name="remote_steps">
-        <item>If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
+        <item>If you came from Location mode, the camera\'s Wi-Fi may already be on, so skip to step 3. If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
         <item>Still in the Network menu, open Connect to smart device, then Wi-Fi connection, and turn it on.</item>
         <item>The camera shows a Wi-Fi name and key. Check that they match the ones in this app\'s settings, then continue.</item>
         <item>Keep the camera awake while the phone joins its Wi-Fi. If Android asks to join, allow it.</item>
         <item>Wait while the app connects. If the camera asks to confirm, accept it on the camera.</item>
     </string-array>
-    <string name="mode_transfer">Photo transfer</string>
-    <string name="mode_remote">Remote control</string>
+    <string name="mode_transfer">Transfer</string>
+    <string name="mode_remote">Remote</string>
     <string name="back">Back</string>
     <string name="section_wifi">Camera Wi-Fi</string>
     <string name="section_ftp">FTP details</string>
@@ -111,4 +111,34 @@
     <string name="timer_2">2 s</string>
     <string name="timer_5">5 s</string>
     <string name="timer_10">10 s</string>
+    <string name="mode_location">Location</string>
+    <string name="tag_location">Add location to received photos</string>
+    <string name="tag_location_help">Uses this phone\'s location at the time each JPEG was taken, so the camera\'s clock must be right. RAW files and the originals on the memory card are not changed.</string>
+    <string name="tag_location_denied">Photos can only get a location if you allow precise location access.</string>
+    <string name="channel_location">Location sharing</string>
+    <string name="share_start">Share location with camera</string>
+    <string name="share_pair">Pair with camera</string>
+    <string name="share_pair_again">Pair again</string>
+    <string name="share_stop">Stop sharing</string>
+    <string name="share_off">Not sharing</string>
+    <string name="share_not_paired">Not paired with a camera yet</string>
+    <string name="share_looking">Looking for the camera</string>
+    <string name="share_waiting">Looking for the camera to share location</string>
+    <string name="share_connecting">Connecting to the camera</string>
+    <string name="share_pairing">Pairing. If a code appears on the phone and the camera, confirm it on both.</string>
+    <string name="share_active">Sharing location with the camera</string>
+    <string name="share_last_sent">Last sent at %1$s</string>
+    <string name="share_needs_access">Sharing needs Bluetooth and precise location access. You can allow both in Android\'s app settings.</string>
+    <string name="share_location_off">Turn on Location in Android settings first.</string>
+    <string name="share_help">Your location goes into every photo the camera takes, including RAW files, until you switch to another mode. Photos do not transfer while this is on. The camera remembers the last location for a while after you switch.</string>
+    <string-array name="pair_steps">
+        <item>Close SnapBridge if you have it, so it does not connect first.</item>
+        <item>On the camera, open the Network menu, then Connect to smart device, then Pairing (Bluetooth), and choose Start pairing. If it says this ends the current connection, accept.</item>
+        <item>Tap Pair with camera above. If a code appears, confirm it on both the phone and the camera.</item>
+    </string-array>
+    <string-array name="share_steps">
+        <item>If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
+        <item>Under Connect to smart device, check that the Bluetooth connection is on.</item>
+        <item>Tap Share location with camera above.</item>
+    </string-array>
 </resources>

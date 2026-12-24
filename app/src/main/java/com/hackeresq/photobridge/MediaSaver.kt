@@ -5,16 +5,17 @@ import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
 import com.hackeresq.photobridge.ftp.MediaTypes
+import com.hackeresq.photobridge.location.ExifLocation
 import java.io.File
 
 /** Copies a received file into the shared gallery so it shows up in photo apps straight away. */
 object MediaSaver {
-    fun save(context: Context, file: File): Uri? {
+    fun save(context: Context, file: File, location: ExifLocation.Patch? = null): Uri? {
         val resolver = context.contentResolver
         val uri = createEntry(context, file.name, pending = true) ?: return null
         try {
             resolver.openOutputStream(uri)?.use { out ->
-                file.inputStream().use { it.copyTo(out, 256 * 1024) }
+                if (location != null) location.write(file, out) else file.inputStream().use { it.copyTo(out, 256 * 1024) }
             } ?: error("Could not open $uri for writing")
             val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             resolver.update(uri, done, null, null)

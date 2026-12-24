@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import com.hackeresq.photobridge.ftp.MediaTypes
 import com.hackeresq.photobridge.ftp.UploadMirror
+import com.hackeresq.photobridge.location.ExifLocation
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -53,16 +54,27 @@ class GalleryWriter(private val context: Context) : UploadMirror {
 
     /**
      * Call once [file] has arrived completely. Returns its gallery entry. If writing directly
-     * did not work out, the received copy is saved instead.
+     * did not work out, the received copy is saved instead. [location] is added if given.
      */
-    fun finish(file: File): Uri? {
+    fun finish(file: File, location: ExifLocation.Patch? = null): Uri? {
         val entry = entries.remove(file.path)
         if (entry != null && !entry.broken && entry.written == file.length()) {
+            if (location != null) addLocation(entry.uri, file, location)
             rescan(entry.uri)
             return entry.uri
         }
         entry?.let { runCatching { resolver.delete(it.uri, null, null) } }
-        return MediaSaver.save(context, file)
+        return MediaSaver.save(context, file, location)
+    }
+
+    /** Rewrites the finished photo from the received copy. If that fails, puts it back as it was. */
+    private fun addLocation(uri: Uri, file: File, location: ExifLocation.Patch) {
+        try {
+            openStream(uri, "rwt").use { location.write(file, it) }
+        } catch (e: IOException) {
+            BridgeState.log("Could not add the location to ${file.name}: ${e.message}")
+            openStream(uri, "rwt").use { out -> file.inputStream().use { it.copyTo(out, 256 * 1024) } }
+        }
     }
 
     private fun giveUp(entry: Entry?): OutputStream? {

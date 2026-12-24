@@ -48,9 +48,19 @@ If the camera and phone are both on another network, such as home Wi-Fi with the
 camera in station mode, turn off **Join the camera's Wi-Fi automatically** and the app
 only runs the receiver.
 
+## Location
+
+There are two ways to get a location into your photos:
+
+- **On the phone:** turn on **Add location to received photos** in settings. JPEGs that arrive over
+  FTP get the phone's location from the moment they were taken. The originals on the card do not change.
+- **In the camera:** the **Location** mode sends the phone's location to the camera over Bluetooth until
+  you switch modes, so RAW files get it too. The camera keeps one connection at a time, so photos do not
+  transfer meanwhile. This has not been tested on a Z5II yet.
+
 ## Remote control
 
-**Remote control**, on the switch at the top of the app, is a separate mode built on
+**Remote**, on the switch at the top of the app, is a separate mode built on
 [libgphoto2](https://github.com/gphoto/libgphoto2). The camera only does one kind of
 connection at a time, so FTP transfer is off while it runs. Photos are saved to the
 camera's card and copied to the same folder on the phone; for RAW + JPEG only the JPEG is copied.
@@ -80,6 +90,9 @@ Keep a private backup of both. An update only installs over an app signed with t
 
 Photo Bridge is Copyright (C) 2026 hackerESQ and licensed under the
 [GNU Affero General Public License, version 3](LICENSE).
+
+The Bluetooth protocol code is adapted from [nsg](https://github.com/hurui200320/nsg) (AGPL 3.0),
+which builds on [furble](https://github.com/gkoh/furble).
 
 libgphoto2 is LGPL 2.1 and is built from unmodified source as separate shared libraries.
 All third-party licenses are in `app/src/main/assets/licenses.txt` and in the app under

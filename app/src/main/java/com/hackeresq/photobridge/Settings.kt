@@ -24,6 +24,8 @@ data class Settings(
     val setupDone: Boolean = false,
     /** Setup was finished but no photo has arrived since, so the camera may still need setting up. */
     val awaitingFirstPhoto: Boolean = false,
+    /** Add the phone's location to JPEGs that arrive over FTP. */
+    val tagLocation: Boolean = false,
 ) {
     /** The folder photos are saved in, relative to the phone's shared storage. */
     val photoFolder: String get() = "$storageBase/$storageFolder"
@@ -88,6 +90,7 @@ data class Settings(
                 skipInstructions = p.getBoolean("skipInstructions", d.skipInstructions),
                 setupDone = p.getBoolean("setupDone", d.setupDone),
                 awaitingFirstPhoto = p.getBoolean("awaitingFirstPhoto", d.awaitingFirstPhoto),
+                tagLocation = p.getBoolean("tagLocation", d.tagLocation),
             )
         }
 
@@ -108,6 +111,7 @@ data class Settings(
                 putBoolean("skipInstructions", s.skipInstructions)
                 putBoolean("setupDone", s.setupDone)
                 putBoolean("awaitingFirstPhoto", s.awaitingFirstPhoto)
+                putBoolean("tagLocation", s.tagLocation)
             }
         }
 

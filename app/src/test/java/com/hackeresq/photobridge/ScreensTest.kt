@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -77,6 +78,16 @@ class ScreensTest {
     }
 
     @Test
+    fun explainsPairingInLocationMode() {
+        open()
+        choose(R.id.modeLocation)
+        assertEquals(context.getString(R.string.share_pair), on<Button>(R.id.share).text)
+        assertTrue(on<TextView>(R.id.guide).text.contains("Start pairing"))
+        choose(R.id.modeTransfer)
+        assertNull(find(R.id.share)?.takeIf { it is Button && it.text == context.getString(R.string.share_pair) })
+    }
+
+    @Test
     fun keepsTheModeAfterRotation() {
         open()
         choose(R.id.modeRemote)
@@ -125,6 +136,7 @@ class ScreensTest {
         type(R.id.storageFolder, "Trip")
         page.get().findViewById<MaterialButtonToggleGroup>(R.id.storageBase).check(R.id.basePictures)
         page.get().findViewById<CheckBox?>(R.id.wpa3).isChecked = true
+        page.get().findViewById<CompoundButton>(R.id.tagLocation).isChecked = true
         page.pause()
 
         val saved = Settings.load(context)
@@ -134,6 +146,7 @@ class ScreensTest {
         assertEquals(2121, saved.ftpPort)
         assertEquals("Pictures/Trip", saved.photoFolder)
         assertTrue(saved.wpa3)
+        assertTrue(saved.tagLocation)
         assertNull("belongs to another network", saved.bssid)
         assertNull(saved.transferProblem())
     }

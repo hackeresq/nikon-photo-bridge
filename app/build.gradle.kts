@@ -111,6 +111,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.16")
     // Must match the Robolectric version and the SDK set in ScreensTest.
     testRuntime("org.robolectric:android-all-instrumented:15-robolectric-13954326-i7")
+    testImplementation("androidx.exifinterface:exifinterface:1.4.1")
     testImplementation("commons-net:commons-net:3.12.0")
     testRuntimeOnly("org.slf4j:slf4j-simple:1.7.36")
 }

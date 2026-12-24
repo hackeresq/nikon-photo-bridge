@@ -110,6 +110,20 @@
                 android:layout_marginTop="8dp"
                 android:text="@string/open_folder" />
 
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/tagLocation"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:text="@string/tag_location" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/tag_location_help"
+                android:textAppearance="?attr/textAppearanceBodySmall" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

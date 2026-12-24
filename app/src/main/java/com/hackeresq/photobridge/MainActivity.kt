@@ -11,7 +11,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.commit
+import androidx.fragment.app.commitNow
 import com.hackeresq.photobridge.databinding.ActivityMainBinding
+import com.hackeresq.photobridge.location.LocationFragment
+import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.remote.RemoteFragment
 import com.hackeresq.photobridge.remote.RemoteViewModel
 
@@ -32,12 +35,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (savedInstanceState == null) {
-            supportFragmentManager.commit { replace(R.id.screen, TransferFragment()) }
+            val first = if (LocationShareService.running) LocationFragment() else TransferFragment()
+            supportFragmentManager.commitNow { replace(R.id.screen, first) }
             startIfAsked(intent)
             if (Settings.load(this).needsSetup) startActivity(Intent(this, SetupActivity::class.java))
         }
-        val showsRemote = supportFragmentManager.findFragmentById(R.id.screen) is RemoteFragment
-        binding.modes.check(if (showsRemote) R.id.modeRemote else R.id.modeTransfer)
+        binding.modes.check(
+            when (supportFragmentManager.findFragmentById(R.id.screen)) {
+                is RemoteFragment -> R.id.modeRemote
+                is LocationFragment -> R.id.modeLocation
+                else -> R.id.modeTransfer
+            },
+        )
         binding.modes.addOnButtonCheckedListener { _, button, checked ->
             if (checked) showMode(button)
         }
@@ -64,9 +73,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMode(button: Int) {
         val toRemote = button == R.id.modeRemote
+        // The camera keeps one connection at a time. Its Wi-Fi for remote control can be turned on from here.
+        if (button != R.id.modeLocation) LocationShareService.stop(this, turnOnWifi = toRemote)
         if (!toRemote) remote.disconnect()
         supportFragmentManager.commit {
-            replace(R.id.screen, if (toRemote) RemoteFragment() else TransferFragment())
+            val screen = when (button) {
+                R.id.modeRemote -> RemoteFragment()
+                R.id.modeLocation -> LocationFragment()
+                else -> TransferFragment()
+            }
+            replace(R.id.screen, screen)
         }
     }
 

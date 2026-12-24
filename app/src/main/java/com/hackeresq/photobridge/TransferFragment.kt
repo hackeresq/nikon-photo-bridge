@@ -67,8 +67,9 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
 
     override fun onStart() {
         super.onStart()
-        // Someone looking at the app is probably about to use the camera.
-        if (BridgeState.state.value.wifi == WifiStatus.RESTING) BridgeService.start(requireContext())
+        // Someone looking at the app is probably about to use the camera, so stop resting. This is also
+        // when Android allows a bridge that was started from the tile to use the location.
+        if (BridgeState.state.value.running) BridgeService.start(requireContext())
     }
 
     private fun withLastPhoto(action: (Context, Uri) -> Boolean) {

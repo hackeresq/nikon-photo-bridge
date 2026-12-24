@@ -23,6 +23,7 @@ import com.hackeresq.photobridge.InstructionsDialog
 import com.hackeresq.photobridge.R
 import com.hackeresq.photobridge.Settings
 import com.hackeresq.photobridge.databinding.FragmentRemoteBinding
+import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.showSettingsProblem
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -78,6 +79,7 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
             showSettingsProblem(problem)
             return
         }
+        LocationShareService.stop(requireContext(), turnOnWifi = true)
         if (BridgeState.state.value.running) BridgeService.stop(requireContext())
         model.connect(settings)
     }
