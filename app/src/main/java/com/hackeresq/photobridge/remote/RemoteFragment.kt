@@ -19,6 +19,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.BridgeService
 import com.hackeresq.photobridge.Guide
 import com.hackeresq.photobridge.InstructionsDialog
+import com.hackeresq.photobridge.PairFirst
 import com.hackeresq.photobridge.R
 import com.hackeresq.photobridge.Settings
 import com.hackeresq.photobridge.databinding.FragmentRemoteBinding
@@ -30,10 +31,12 @@ import kotlin.math.roundToInt
 class RemoteFragment : Fragment(R.layout.fragment_remote) {
     private lateinit var binding: FragmentRemoteBinding
     private val model: RemoteViewModel by activityViewModels()
+    private val pairFirst = PairFirst(this) { InstructionsDialog.showOrContinue(this, R.array.remote_steps) }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentRemoteBinding.bind(view)
 
+        pairFirst.attach()
         InstructionsDialog.onContinue(this, ::connect)
         binding.autofocus.isChecked = CameraControl.focusFirst
         binding.autofocus.setOnCheckedChangeListener { _, checked -> CameraControl.focusFirst = checked }
@@ -48,7 +51,11 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
         setUpTapToFocus()
         binding.connect.setOnClickListener {
             if (model.state.value.phase == RemotePhase.OFF) {
-                InstructionsDialog.showOrContinue(this, R.array.remote_steps)
+                if (Settings.load(requireContext()).manageWifi) {
+                    pairFirst.run(optional = true)
+                } else {
+                    InstructionsDialog.showOrContinue(this, R.array.remote_steps)
+                }
             } else {
                 BridgeService.stop(requireContext())
             }

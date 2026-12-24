@@ -17,6 +17,10 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.ViewModelProvider
+import com.hackeresq.photobridge.location.LocationShareService
+import com.hackeresq.photobridge.location.PairingStore
+import com.hackeresq.photobridge.location.SharePhase
+import com.hackeresq.photobridge.location.ShareState
 import com.hackeresq.photobridge.remote.CameraControl
 import com.hackeresq.photobridge.remote.RemoteViewModel
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -48,7 +52,8 @@ class ScreensTest {
     private fun find(id: Int): View? = main.get().findViewById(id)
     private fun dialog() = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing } as AlertDialog?
 
-    private fun open() {
+    private fun open(paired: Boolean = true) {
+        if (paired) PairingStore(context).pairedWith("Z5_2_1234567")
         main.setup()
         idle()
     }
@@ -67,6 +72,7 @@ class ScreensTest {
     fun reset() {
         ShadowDialog.reset()
         CameraControl.screenOpen = false
+        LocationShareService.update { ShareState() }
     }
 
     @Test
@@ -82,13 +88,13 @@ class ScreensTest {
     }
 
     @Test
-    fun explainsPairingInLocationMode() {
+    fun leavesPairingOutOfLocationMode() {
         open()
         choose(R.id.modeLocation)
-        assertEquals(context.getString(R.string.share_pair), on<Button>(R.id.share).text)
-        assertTrue(on<TextView>(R.id.guide).text.contains("Start pairing"))
+        assertEquals(context.getString(R.string.share_start), on<Button>(R.id.share).text)
+        assertFalse("only in settings", on<TextView>(R.id.guide).text.contains("Start pairing"))
         choose(R.id.modeTransfer)
-        assertNull(find(R.id.share)?.takeIf { it is Button && it.text == context.getString(R.string.share_pair) })
+        assertNull(find(R.id.share)?.takeIf { it is Button && it.text == context.getString(R.string.share_start) })
     }
 
     @Test
@@ -257,6 +263,58 @@ class ScreensTest {
         } finally {
             BridgeState.update { UiState() }
         }
+    }
+
+    @Test
+    fun suggestsPairingBeforeConnecting() {
+        open(paired = false)
+        choose(R.id.modeLocation)
+        tap(on(R.id.share))
+        assertNotNull(dialog())
+        assertEquals("not optional", View.GONE, dialog()!!.getButton(AlertDialog.BUTTON_NEUTRAL).visibility)
+        tap(dialog()!!.getButton(AlertDialog.BUTTON_POSITIVE))
+        assertEquals(SettingsActivity::class.java.name, shadowOf(main.get()).nextStartedActivity.component!!.className)
+
+        choose(R.id.modeRemote)
+        tap(on(R.id.connect))
+        tap(dialog()!!.getButton(AlertDialog.BUTTON_NEUTRAL))
+        assertTrue(Settings.load(context).skipPairing)
+        assertNotNull("goes on to the instructions", dialog()!!.findViewById<View>(R.id.dontShowAgain))
+    }
+
+    @Test
+    fun closesSettingsOnceGuidedPairingIsDone() {
+        val page = Robolectric.buildActivity(SettingsActivity::class.java, SettingsActivity.pairing(context)).setup()
+        idle()
+        LocationShareService.update { ShareState(phase = SharePhase.PAIRING, pairOnly = true) }
+        idle()
+        assertFalse(page.get().isFinishing)
+        PairingStore(context).pairedWith("Z5_2_1234567")
+        LocationShareService.update { ShareState(pairOnly = true) }
+        idle()
+        assertTrue(page.get().isFinishing)
+    }
+
+    @Test
+    fun offersPairingInSettings() {
+        val store = PairingStore(context)
+        val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        idle()
+        fun text(id: Int) = page.get().findViewById<TextView>(id).text.toString()
+        fun steps() = page.get().findViewById<View>(R.id.pairSteps).visibility
+        assertEquals("Pair with camera", text(R.id.pair))
+        assertEquals(View.VISIBLE, steps())
+
+        LocationShareService.update { ShareState(phase = SharePhase.PAIRING, pairOnly = true) }
+        idle()
+        assertEquals("Cancel", text(R.id.pair))
+
+        store.pairedWith("Z5_2_1234567")
+        LocationShareService.update { ShareState() }
+        idle()
+        assertEquals("Paired with Z5_2_1234567", text(R.id.pairStatus))
+        assertEquals("Pair again", text(R.id.pair))
+        assertEquals(View.GONE, steps())
     }
 
     @Test

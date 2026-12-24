@@ -366,7 +366,7 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         val opening = write(PAIR, handshake.opening.encode())
         log("Introduction sent ($opening)")
         if (opening != BluetoothGatt.GATT_SUCCESS) {
-            throw CameraRefused("The camera did not recognise this phone. Pair again to fix this.")
+            throw CameraRefused("The camera did not recognise this phone. Pair again in settings to fix this.")
         }
         val challenge = nextPairingMessage()
         val answer = handshake.answer(challenge)

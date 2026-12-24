@@ -61,15 +61,6 @@
             android:textAppearance="?attr/textAppearanceBodyMedium" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/pairAgain"
-            style="?attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/share_pair_again"
-            android:visibility="gone" />
-
-        <com.google.android.material.button.MaterialButton
             android:id="@+id/copyLog"
             style="?attr/borderlessButtonStyle"
             android:layout_width="wrap_content"

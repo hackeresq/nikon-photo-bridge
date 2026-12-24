@@ -38,6 +38,8 @@ data class Settings(
     val storageBase: String = DCIM,
     val storageFolder: String = "Nikon",
     val skipInstructions: Boolean = false,
+    /** The user turns on the camera's Wi-Fi themselves, so do not suggest pairing. */
+    val skipPairing: Boolean = false,
     /** The setup guide was finished or skipped. */
     val setupDone: Boolean = false,
     /** Setup was finished but no photo has arrived since, so the camera may still need setting up. */
@@ -123,6 +125,7 @@ data class Settings(
                 storageBase = p.getString("storageBase", d.storageBase)!!.takeIf { it in STORAGE_BASES } ?: d.storageBase,
                 storageFolder = p.getString("storageFolder", d.storageFolder)!!,
                 skipInstructions = p.getBoolean("skipInstructions", d.skipInstructions),
+                skipPairing = p.getBoolean("skipPairing", d.skipPairing),
                 setupDone = p.getBoolean("setupDone", d.setupDone),
                 awaitingFirstPhoto = p.getBoolean("awaitingFirstPhoto", d.awaitingFirstPhoto),
                 tagLocation = p.getBoolean("tagLocation", d.tagLocation),
@@ -151,6 +154,7 @@ data class Settings(
                 putString("storageBase", s.storageBase)
                 putString("storageFolder", s.storageFolder)
                 putBoolean("skipInstructions", s.skipInstructions)
+                putBoolean("skipPairing", s.skipPairing)
                 putBoolean("setupDone", s.setupDone)
                 putBoolean("awaitingFirstPhoto", s.awaitingFirstPhoto)
                 putBoolean("tagLocation", s.tagLocation)

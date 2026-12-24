@@ -45,7 +45,7 @@
         <item>Take a photo. It appears here as it arrives.</item>
     </string-array>
     <string-array name="remote_steps">
-        <item>If you have paired the camera in Location mode, the app turns on its Wi-Fi over Bluetooth, so skip to step 4. Otherwise turn it on yourself. If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
+        <item>If the camera is paired under Bluetooth in settings, the app turns on its Wi-Fi over Bluetooth, so skip to step 4. Otherwise turn it on yourself. If the camera is using FTP, end that first: Network menu, Connect to FTP server, Network settings, End current connection.</item>
         <item>Still in the Network menu, open Connect to smart device, then Wi-Fi connection, and turn it on.</item>
         <item>The camera shows a Wi-Fi name and key. Check that they match the ones in this app\'s settings, then continue.</item>
         <item>Keep the camera awake while the phone joins its Wi-Fi. If Android asks to join, allow it.</item>
@@ -126,6 +126,17 @@
     <string name="tag_location_help">Uses this phone\'s location at the time each JPEG was taken, so the camera\'s clock must be right. RAW files and the originals on the memory card are not changed.</string>
     <string name="tag_location_denied">Photos can only get a location if you allow precise location access.</string>
     <string name="channel_location">Location sharing</string>
+    <string name="section_bluetooth">Bluetooth</string>
+    <string name="pair_help">Lets the app turn on the camera\'s Wi-Fi when you connect, and send it your location. Pairing stops the bridge if it is on.</string>
+    <string name="pair_first_title">Pair your camera first</string>
+    <string name="pair_first_wifi">Pairing over Bluetooth lets the app turn on the camera\'s Wi-Fi for you each time you connect. You only do this once.\n\nYou can skip this and turn on Wi-Fi in the camera\'s menu instead.</string>
+    <string name="pair_first_location">The app sends your location over Bluetooth, so the camera has to be paired with this phone. You only do this once.</string>
+    <string name="pair_first_action">Pair</string>
+    <string name="pair_first_skip">Skip</string>
+    <string name="pair_active">Pairing with the camera</string>
+    <string name="pair_needs_access">Pairing needs Bluetooth and precise location access. You can allow both in Android\'s app settings.</string>
+    <string name="paired">Paired with a camera</string>
+    <string name="paired_with">Paired with %1$s</string>
     <string name="share_start">Share location with camera</string>
     <string name="share_pair">Pair with camera</string>
     <string name="share_pair_again">Pair again</string>

@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.Guide
+import com.hackeresq.photobridge.PairFirst
 import com.hackeresq.photobridge.R
 import com.hackeresq.photobridge.databinding.FragmentLocationBinding
 import kotlinx.coroutines.launch
@@ -25,7 +26,7 @@ import java.util.Date
 /** Location mode: keeps the camera supplied with the phone's location. */
 class LocationFragment : Fragment(R.layout.fragment_location) {
     private lateinit var binding: FragmentLocationBinding
-    private val pairings by lazy { PairingStore(requireContext()) }
+    private val pairFirst = PairFirst(this) { askAccess.launch(ASKED) }
 
     private val askAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (NEEDED.all { granted[it] == true }) start() else toast(R.string.share_needs_access)
@@ -36,12 +37,9 @@ class LocationFragment : Fragment(R.layout.fragment_location) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentLocationBinding.bind(view)
+        pairFirst.attach()
         binding.share.setOnClickListener {
-            if (LocationShareService.running) LocationShareService.stop(requireContext()) else askAccess.launch(ASKED)
-        }
-        binding.pairAgain.setOnClickListener {
-            pairings.forget()
-            render(LocationShareService.state.value)
+            if (LocationShareService.running) LocationShareService.stop(requireContext()) else pairFirst.run(optional = false)
         }
         binding.copyLog.setOnClickListener { copyLog() }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -63,17 +61,15 @@ class LocationFragment : Fragment(R.layout.fragment_location) {
     }
 
     private fun render(state: ShareState) = with(binding) {
-        val paired = pairings.paired
         val off = state.phase == SharePhase.OFF
         share.setText(
             when {
-                !off -> R.string.share_stop
-                paired -> R.string.share_start
-                else -> R.string.share_pair
+                !off -> if (state.pairOnly) R.string.cancel else R.string.share_stop
+                else -> R.string.share_start
             },
         )
         status.text = when (state.phase) {
-            SharePhase.OFF -> state.problem ?: getString(if (paired) R.string.share_off else R.string.share_not_paired)
+            SharePhase.OFF -> state.problem ?: getString(R.string.share_off)
             SharePhase.LOOKING -> getString(R.string.share_looking)
             SharePhase.CONNECTING -> getString(R.string.share_connecting)
             SharePhase.PAIRING -> getString(R.string.share_pairing)
@@ -84,9 +80,8 @@ class LocationFragment : Fragment(R.layout.fragment_location) {
             lastSent.text = getString(R.string.share_last_sent, DateFormat.getTimeFormat(requireContext()).format(Date(it)))
         }
         guide.visibility = if (state.phase == SharePhase.SHARING) View.GONE else View.VISIBLE
-        val steps = resources.getStringArray(if (paired) R.array.share_steps else R.array.pair_steps)
+        val steps = resources.getStringArray(R.array.share_steps)
         guide.text = Guide.format(steps.toList(), current = -1)
-        pairAgain.visibility = if (off && paired) View.VISIBLE else View.GONE
         copyLog.visibility = if (state.log.isNotEmpty() && state.phase != SharePhase.SHARING) View.VISIBLE else View.GONE
     }
 
@@ -99,7 +94,7 @@ class LocationFragment : Fragment(R.layout.fragment_location) {
 
     private fun toast(text: Int) = Toast.makeText(requireContext(), text, Toast.LENGTH_LONG).show()
 
-    private companion object {
+    companion object {
         val NEEDED = arrayOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.BLUETOOTH_SCAN,

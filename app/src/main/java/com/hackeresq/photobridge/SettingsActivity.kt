@@ -2,27 +2,41 @@ package com.hackeresq.photobridge
 
 import android.Manifest
 import android.app.StatusBarManager
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
-import com.hackeresq.photobridge.location.PhoneLocation
 import android.view.View
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.doOnLayout
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.hackeresq.photobridge.databinding.ActivitySettingsBinding
+import com.hackeresq.photobridge.location.LocationFragment
+import com.hackeresq.photobridge.location.LocationShareService
+import com.hackeresq.photobridge.location.PairingStore
+import com.hackeresq.photobridge.location.PhoneLocation
+import com.hackeresq.photobridge.location.SharePhase
+import com.hackeresq.photobridge.location.ShareState
+import kotlinx.coroutines.launch
 
 /** Edits everything the app remembers. Changes are saved when leaving the page. */
 class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
     private val wifi = WifiFields(this)
     private lateinit var ftp: FtpFields
+    private var sawPairing = false
     private val askLocation =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             if (!PhoneLocation(this).allowed()) {
@@ -30,6 +44,14 @@ class SettingsActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.tag_location_denied, Toast.LENGTH_LONG).show()
             }
         }
+
+    private val askBluetoothAccess =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            if (LocationFragment.NEEDED.all { granted[it] == true }) pair() else toast(R.string.pair_needs_access)
+        }
+    private val askBluetooth = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (bluetoothOn()) pair()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -61,6 +83,19 @@ class SettingsActivity : AppCompatActivity() {
             finish()
         }
 
+        binding.pair.setOnClickListener {
+            val state = LocationShareService.state.value
+            if (state.pairOnly && state.phase != SharePhase.OFF) {
+                LocationShareService.stop(this)
+            } else {
+                askBluetoothAccess.launch(LocationFragment.ASKED)
+            }
+        }
+        binding.pairSteps.text = Guide.format(resources.getStringArray(R.array.pair_steps).toList(), current = -1)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { LocationShareService.state.collect(::showPairing) }
+        }
+
         wifi.attach(binding.wifi)
         ftp = FtpFields(binding.ftp)
         binding.storageFolder.doAfterTextChanged { showStorageResult() }
@@ -69,7 +104,10 @@ class SettingsActivity : AppCompatActivity() {
         binding.transferMethod.addOnButtonCheckedListener { _, _, checked -> if (checked) showMethod() }
 
         // After a rotation the fields restore themselves, including anything not saved yet.
-        if (savedInstanceState == null) show(Settings.load(this))
+        if (savedInstanceState == null) {
+            show(Settings.load(this))
+            if (guided) binding.pairTitle.doOnLayout { binding.scroll.scrollTo(0, it.top) }
+        }
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
@@ -112,6 +150,42 @@ class SettingsActivity : AppCompatActivity() {
             tagLocation = binding.tagLocation.isChecked,
         )
     }
+
+    private fun bluetoothOn() = getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
+
+    private fun pair() {
+        when {
+            !PhoneLocation(this).switchedOn -> toast(R.string.share_location_off)
+            !bluetoothOn() -> askBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            else -> LocationShareService.pair(this)
+        }
+    }
+
+    /** Opened only to pair, so go back once that is done. */
+    private val guided get() = intent.getBooleanExtra(EXTRA_PAIRING, false)
+
+    private fun showPairing(state: ShareState): Unit = with(binding) {
+        val pairings = PairingStore(this@SettingsActivity)
+        val pairing = state.pairOnly && state.phase != SharePhase.OFF
+        if (pairing) sawPairing = true else if (guided && sawPairing && pairings.paired) finish()
+        val problem = state.problem.takeIf { state.pairOnly }
+        pair.setText(
+            when {
+                pairing -> R.string.cancel
+                pairings.paired -> R.string.share_pair_again
+                else -> R.string.share_pair
+            },
+        )
+        pairStatus.text = when {
+            pairing -> getString(if (state.phase == SharePhase.PAIRING) R.string.share_pairing else R.string.share_looking)
+            problem != null -> problem
+            !pairings.paired -> getString(R.string.share_not_paired)
+            else -> pairings.cameraName?.let { getString(R.string.paired_with, it) } ?: getString(R.string.paired)
+        }
+        pairSteps.visibility = if (pairing || problem != null || !pairings.paired) View.VISIBLE else View.GONE
+    }
+
+    private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun usesFtp() = binding.transferMethod.checkedButtonId == R.id.methodFtp
 
@@ -160,5 +234,13 @@ class SettingsActivity : AppCompatActivity() {
             .setMessage(assets.open("licenses.txt").bufferedReader().use { it.readText() })
             .setPositiveButton(R.string.close, null)
             .show()
+    }
+
+    companion object {
+        private const val EXTRA_PAIRING = "pairing"
+
+        /** Opens the page at the pairing section. */
+        fun pairing(context: Context): Intent =
+            Intent(context, SettingsActivity::class.java).putExtra(EXTRA_PAIRING, true)
     }
 }

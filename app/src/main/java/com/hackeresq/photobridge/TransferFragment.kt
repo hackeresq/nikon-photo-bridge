@@ -30,6 +30,7 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
     private var shownUri: Uri? = null
     private var showingPartial = false
 
+    private val pairFirst = PairFirst(this, ::begin)
     private val askNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { startBridge() }
 
@@ -38,15 +39,14 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
         shownUri = null
         showingPartial = false
 
+        pairFirst.attach()
         InstructionsDialog.onContinue(this, ::start)
         binding.startStop.setOnClickListener {
             if (BridgeState.state.value.running) {
                 BridgeService.stop(requireContext())
-            } else if (Settings.load(requireContext()).awaitingFirstPhoto) {
-                start() // the steps are already on this screen
             } else {
-                val useFtp = Settings.load(requireContext()).useFtp
-                InstructionsDialog.showOrContinue(this, if (useFtp) R.array.transfer_steps else R.array.remote_steps)
+                val settings = Settings.load(requireContext())
+                if (settings.useFtp || !settings.manageWifi) begin() else pairFirst.run(optional = true)
             }
         }
 
@@ -74,6 +74,15 @@ class TransferFragment : Fragment(R.layout.fragment_transfer) {
         if (uri == null || state.uploading != null) return // the picture shown is still arriving
         if (!action(requireContext(), uri)) {
             Toast.makeText(requireContext(), R.string.no_photo_app, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun begin() {
+        val settings = Settings.load(requireContext())
+        if (settings.awaitingFirstPhoto) {
+            start() // the steps are already on this screen
+        } else {
+            InstructionsDialog.showOrContinue(this, if (settings.useFtp) R.array.transfer_steps else R.array.remote_steps)
         }
     }
 

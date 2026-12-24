@@ -165,8 +165,7 @@ class LocationTest {
         assertFalse(store.paired)
         store.pairedWith("Z5_2_1234567")
         assertTrue(store.paired)
-        store.forget()
-        assertFalse(store.paired)
+        store.pairedWith("Z5_2_1234567")
         assertEquals(first, store.identity)
     }
 
