@@ -13,7 +13,7 @@ import com.hackeresq.photobridge.location.ShareState
 /** What the indicator next to the settings button shows. */
 data class CameraLinkStatus(val kind: Kind, val active: Boolean, val battery: Int?) {
     enum class Kind(@param:DrawableRes val icon: Int, val label: String) {
-        NONE(R.drawable.ic_camera, "Not connected to the camera"),
+        NONE(R.drawable.ic_no_camera, "Not connected to the camera"),
         BLUETOOTH(R.drawable.ic_bluetooth, "Bluetooth"),
         WIFI(R.drawable.ic_wifi, "Wi-Fi"),
     }

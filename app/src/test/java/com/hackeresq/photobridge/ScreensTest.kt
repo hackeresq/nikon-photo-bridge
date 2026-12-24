@@ -16,6 +16,7 @@ import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.TextView
+import androidx.activity.BackEventCompat
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.ViewModelProvider
 import com.hackeresq.photobridge.location.LocationShareService
@@ -111,6 +112,34 @@ class ScreensTest {
         assertNull(find(R.id.liveView))
         assertEquals(View.VISIBLE, on<View>(R.id.settings).visibility)
         assertNull("nothing was stopped", shadowOf(context as android.app.Application).nextStartedService)
+    }
+
+    /** Unlike the button in the app, Android announces its own back button and gesture before going back. */
+    @Test
+    fun showsTheRightTitleAfterThePhonesBackButton() {
+        open()
+        val back = main.get().onBackPressedDispatcher
+        fun title() = on<MaterialToolbar>(R.id.toolbar).title
+        fun start() = back.dispatchOnBackStarted(BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT))
+        openRemote()
+        start()
+        idle()
+        back.dispatchOnBackCancelled()
+        idle()
+        assertEquals("a gesture that was not finished", "Remote", title())
+        assertNotNull(find(R.id.liveView))
+        repeat(2) {
+            start()
+            idle()
+            back.onBackPressed()
+            idle()
+            assertEquals("Photo Bridge", title())
+            assertNull(on<MaterialToolbar>(R.id.toolbar).navigationIcon)
+            assertEquals(View.VISIBLE, on<View>(R.id.settings).visibility)
+            assertNotNull(find(R.id.receive))
+            openRemote()
+            assertEquals("can be opened again", "Remote", title())
+        }
     }
 
     @Test

@@ -15,6 +15,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.commit
 import androidx.fragment.app.commitNow
 import androidx.lifecycle.Lifecycle
@@ -44,7 +46,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.settings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        supportFragmentManager.addOnBackStackChangedListener(::showTitle)
+        supportFragmentManager.addOnBackStackChangedListener(titleUpdates)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -76,6 +78,18 @@ class MainActivity : AppCompatActivity() {
             setReorderingAllowed(true)
             replace(R.id.screen, RemoteFragment())
             addToBackStack(null)
+        }
+    }
+
+    private val titleUpdates = object : FragmentManager.OnBackStackChangedListener {
+        override fun onBackStackChanged() = showTitle()
+
+        /**
+         * With the phone's own back button, [onBackStackChanged] comes when the gesture starts. Only this
+         * comes when it is finished, just before the screen is off the back stack.
+         */
+        override fun onBackStackChangeCommitted(fragment: Fragment, pop: Boolean) {
+            binding.root.post(::showTitle)
         }
     }
 
