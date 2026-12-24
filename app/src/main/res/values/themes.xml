@@ -112,7 +112,7 @@
         <item name="android:textAppearance">?attr/textAppearanceTitleMedium</item>
         <item name="android:textColor">@color/on_pressable</item>
         <item name="iconTint">@color/on_pressable</item>
-        <item name="backgroundTint">@color/pressable</item>
+        <item name="backgroundTint">@color/main_button_background</item>
     </style>
 
     <!-- Something that is on (amber) or off, or one of several choices. -->

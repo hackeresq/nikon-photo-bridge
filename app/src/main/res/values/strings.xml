@@ -59,7 +59,7 @@
     <string name="hint_folder">Folder name</string>
     <string name="storage_result">Photos are saved to %1$s</string>
     <string name="settings_active_note">You are connected now. Changes to Wi-Fi and FTP apply the next time you connect.</string>
-    <string name="skip_instructions">Don\'t show connection instructions</string>
+    <string name="skip_instructions">Hide camera connection instructions</string>
     <string name="dont_show_again">Don\'t show again</string>
     <string name="instructions_title">Before you connect</string>
     <string name="continue_action">Continue</string>
