@@ -12,11 +12,12 @@ object HomeText {
             state.serverError != null -> "Receiver error (${state.serverError})"
             state.uploading != null -> "Receiving ${state.uploading.name}"
             state.cameraConnected -> return count ?: "Ready. Shoot as usual."
+            state.wifi == WifiStatus.CONNECTED && !state.direct -> "Connected via Wi-Fi (FTP)"
+            state.wifi != WifiStatus.RESTING && !state.direct -> "Attempting to connect via Wi-Fi (FTP)"
             state.wifi == WifiStatus.SEARCHING -> "Looking for the camera's Wi-Fi"
             state.wifi == WifiStatus.RESTING -> "Camera away, checking now and then"
             state.cameraProblem != null -> "${state.cameraProblem.removeSuffix(".")}. Trying again."
-            state.direct -> "Connecting to the camera"
-            else -> "Waiting for the camera"
+            else -> "Connecting to the camera"
         }
         return if (state.running && count != null) "${doing.removeSuffix(".")}. $count" else doing
     }

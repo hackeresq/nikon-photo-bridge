@@ -22,9 +22,9 @@ object Guide {
     }
 
     /** While connecting. With a paired camera the app does the steps before [current] itself, so they are left out. */
-    fun connecting(context: Context, direct: Boolean, current: Int): CharSequence {
-        val steps = context.resources.getStringArray(if (direct) R.array.remote_steps else R.array.transfer_steps).toList()
-        return if (direct && PairingStore(context).paired) steps[current] else format(steps, current)
+    fun connecting(context: Context, current: Int): CharSequence {
+        val steps = context.resources.getStringArray(R.array.remote_steps).toList()
+        return if (PairingStore(context).paired) steps[current] else format(steps, current)
     }
 
     internal fun line(index: Int, step: String, current: Int): String =

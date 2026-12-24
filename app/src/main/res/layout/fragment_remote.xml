@@ -215,7 +215,7 @@
                 android:layout_weight="1"
                 android:minHeight="132dp">
 
-                <com.google.android.material.imageview.ShapeableImageView
+                <com.hackeresq.photobridge.FilledPhotoView
                     android:id="@+id/lastImage"
                     android:layout_width="60dp"
                     android:layout_height="60dp"
@@ -223,7 +223,6 @@
                     android:layout_marginStart="8dp"
                     android:contentDescription="@string/last_photo"
                     android:foreground="?attr/selectableItemBackground"
-                    android:scaleType="centerCrop"
                     android:visibility="gone"
                     app:shapeAppearanceOverlay="@style/Shape.Thumbnail" />
 

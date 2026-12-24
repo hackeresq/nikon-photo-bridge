@@ -74,7 +74,7 @@
     <!-- The order must match SetupActivity.Step. -->
     <!-- Shown after setup until the first photo arrives. The order must match Guide.firstPhotoStep. -->
     <string-array name="first_photo_steps">
-        <item>Switch on Receive photos below. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
+        <item>Toggle \"Receive photos\" below. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
         <item>Keep the camera on, with its Wi-Fi name and key showing, while the phone joins its Wi-Fi.</item>
         <item>In the camera\'s FTP profile, enter the details shown below. Then connect with that profile.</item>
         <item>On the camera, under Connect to FTP server, open Options and turn on Auto upload. For quick transfers, upload only the JPEG of RAW + JPEG photos. Then take a photo.</item>
@@ -91,14 +91,14 @@
         <item>1. On the camera, open the Network menu, then Connect to smart device, then Wi-Fi connection, and turn it on.\n\n2. The camera shows a Wi-Fi name and key. Leave them on the screen and tap Next.</item>
         <item>Choose the camera\'s network or type its name, then enter the key the camera shows.</item>
         <item></item>
-        <item>The app now has what it needs. Leave the camera\'s Wi-Fi connection on.\n\nTap Done, then switch on Receive photos. The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the gear icon.</item>
+        <item>The app now has what it needs. Leave the camera\'s Wi-Fi connection on.\n\nTap Done, then toggle \"Receive photos\". The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the settings icon at the top.</item>
     </string-array>
     <string-array name="setup_bodies_ftp">
         <item>Photos you take can appear on this phone seconds later, sent over the camera\'s own Wi-Fi. You only need to set this up once.\n\nHave your camera next to you, switched on. The menu names here are from the Nikon Z5II and may differ slightly on other cameras.</item>
         <item>1. On the camera, open the Network menu, then Connect to FTP server, then Network settings.\n\n2. Create a new profile and choose a direct connection, so the camera makes its own Wi-Fi network.\n\n3. The camera shows a Wi-Fi name and key. Leave them on the screen and tap Next.</item>
         <item>Choose the camera\'s network or type its name, then enter the key the camera shows.</item>
         <item>The camera uses this login to send photos to this phone. Make up a password. You will enter these on the camera at the end, and the app shows them to you again then.</item>
-        <item>The app now has what it needs. What is left is to connect the camera and finish its FTP profile.\n\nTap Done, then switch on Receive photos. The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the gear icon.</item>
+        <item>The app now has what it needs. What is left is to connect the camera and finish its FTP profile.\n\nTap Done, then toggle \"Receive photos\". The remaining steps are on the main screen and stay there until your first photo arrives.\n\nYou can change your settings later with the settings icon at the top.</item>
     </string-array>
     <string name="version">Photo Bridge %1$s</string>
     <string name="channel_problems">Problems</string>
@@ -157,7 +157,7 @@
     <string name="method_ftp_help">Uses Connect to FTP server on the camera, which needs a profile with the details below. Remote control needs a different connection, so switching to it means changing the camera\'s menu.</string>
     <!-- The order must match Guide.firstPhotoStep. -->
     <string-array name="first_photo_direct_steps">
-        <item>Switch on Receive photos below. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
+        <item>Toggle \"Receive photos\" below. If Android asks to join the camera\'s Wi-Fi, allow it.</item>
         <item>Keep the camera on, while the phone joins its Wi-Fi. If its Wi-Fi does not come on by itself, turn on Wi-Fi connection under Connect to smart device.</item>
         <item>Wait while the app connects. If the camera asks to confirm, accept it on the camera.</item>
         <item>Take a photo with the camera. It appears here as it arrives.</item>
@@ -168,7 +168,7 @@
     <string name="remote">Remote</string>
     <string name="earlier_photo">Earlier photo</string>
     <string name="no_photos_title">Photos show up here</string>
-    <string name="no_photos_text">Switch on Receive photos, then shoot as usual.</string>
+    <string name="no_photos_text">Toggle \"Receive photos\" below, then shoot as usual.</string>
     <string name="no_photos_ready">The camera is connected. Shoot as usual.</string>
     <string name="connecting_title">Getting connected</string>
     <string name="not_connected">Not connected</string>

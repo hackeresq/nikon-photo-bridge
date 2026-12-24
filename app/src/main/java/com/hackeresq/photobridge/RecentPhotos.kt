@@ -1,10 +1,14 @@
 package com.hackeresq.photobridge
 
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.MediaStore
 import android.text.format.DateUtils
+import android.util.LruCache
 import android.util.Size
 import android.widget.ImageView
 import kotlinx.coroutines.CoroutineScope
@@ -44,17 +48,32 @@ object RecentPhotos {
         }.orEmpty()
     }
 
-    /** Fills [view] with [photo], unless it already shows it. */
+    /** Shows [photo] in [view], unless it already does. [pixels] is about how many its shorter side needs. */
     fun show(view: ImageView, photo: Uri, pixels: Int, scope: CoroutineScope) {
         if (view.tag == photo) return
         view.tag = photo
-        view.setImageDrawable(null)
         val resolver = view.context.contentResolver
         scope.launch {
-            val picture = withContext(Dispatchers.IO) {
-                runCatching { resolver.loadThumbnail(photo, Size(pixels, pixels), null) }.getOrNull()
-            }
+            val picture = small[photo].takeIf { pixels <= SMALL } ?: withContext(Dispatchers.IO) { decode(resolver, photo, pixels) }
+            if (picture != null && pixels <= SMALL) small.put(photo, picture)
             if (view.tag == photo) view.setImageBitmap(picture)
         }
     }
+
+    /**
+     * Android's own thumbnails come from the preview inside the JPEG. The camera makes that very small
+     * and with black bars, so it only serves for files that cannot be read directly, such as some RAW files.
+     */
+    private fun decode(resolver: ContentResolver, photo: Uri, pixels: Int): Bitmap? =
+        runCatching {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, photo)) { decoder, info, _ ->
+                decoder.setTargetSampleSize((minOf(info.size.width, info.size.height) / pixels).coerceAtLeast(1))
+                decoder.setOnPartialImageListener { true }
+            }
+        }.recoverCatching { resolver.loadThumbnail(photo, Size(pixels, pixels), null) }.getOrNull()
+
+    const val SMALL = 256
+
+    /** The small ones move along with every new photo, so they are kept. Main thread only. */
+    private val small = LruCache<Uri, Bitmap>(8)
 }

@@ -219,7 +219,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             val photo = earlier.getOrNull(index)
             // Keeps its place, so that a few photos are not stretched across the row.
             image.visibility = if (photo == null) View.INVISIBLE else View.VISIBLE
-            photo?.let { RecentPhotos.show(image, it.uri, SMALL, viewLifecycleOwner.lifecycleScope) }
+            photo?.let { RecentPhotos.show(image, it.uri, RecentPhotos.SMALL, viewLifecycleOwner.lifecycleScope) }
         }
     }
 
@@ -227,7 +227,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val firstTime = settings.awaitingFirstPhoto
         val direct = if (state.running) state.direct else !settings.useFtp
         val firstSteps = if (direct) R.array.first_photo_direct_steps else R.array.first_photo_steps
-        val step = if (firstTime) Guide.firstPhotoStep(state) else Guide.transferStep(state)
+        val waitingForUploads = !direct && state.wifi == WifiStatus.CONNECTED
+        val step = when {
+            firstTime -> Guide.firstPhotoStep(state)
+            waitingForUploads -> null // the camera only logs in once it has a photo to send
+            else -> Guide.transferStep(state)
+        }
         val havePhotos = shown.isNotEmpty() || state.uploading != null
         val guiding = (firstTime && step != null) || !havePhotos
         photos.isVisible = !guiding
@@ -235,19 +240,18 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         guideTitle.setText(if (step == null) R.string.no_photos_title else R.string.connecting_title)
         guide.text = when {
             step != null && firstTime -> Guide.format(resources.getStringArray(firstSteps).toList(), step)
-            step != null -> Guide.connecting(requireContext(), direct, step)
+            step != null -> if (direct) Guide.connecting(requireContext(), step) else HomeText.receiving(state)
             state.running -> getString(R.string.no_photos_ready)
             else -> getString(R.string.no_photos_text)
         }
 
-        // Once photos arrive the camera is clearly set up, so its details are only in the way.
+        // Only for setting up the camera. After that its profile has them.
         val photosArriving = state.uploading != null || state.received > 0
-        cameraCard.isVisible = state.running && !direct && !photosArriving
+        cameraCard.isVisible = firstTime && state.running && !direct && !photosArriving
         cameraAddress.text = "Server address: ${state.phoneIp ?: "(shown once Wi-Fi is joined)"}"
         cameraPort.text = "Port: ${state.ftpPort}"
         cameraLogin.text = "Server type: FTP   Username: ${state.ftpUser}"
         cameraPassword.text = "Password: ${settings.ftpPassword}"
-        cameraPassword.isVisible = firstTime
     }
 
     /** Redraws the photo being received as more of it arrives. */
@@ -275,7 +279,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     private companion object {
         const val PHOTOS = 6 // one large, four small, and one that may still be arriving
-        const val LARGE = 1024
-        const val SMALL = 256
+        const val LARGE = 1200
     }
 }

@@ -160,7 +160,7 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
 
     private fun showLastPhoto(photo: Uri?) {
         binding.lastImage.isVisible = photo != null
-        photo?.let { RecentPhotos.show(binding.lastImage, it, THUMBNAIL, viewLifecycleOwner.lifecycleScope) }
+        photo?.let { RecentPhotos.show(binding.lastImage, it, RecentPhotos.SMALL, viewLifecycleOwner.lifecycleScope) }
     }
 
     private fun showTimer() = with(binding.timer) {
@@ -199,7 +199,7 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
             else -> null
         }
         guide.text = when {
-            step != null -> Guide.connecting(requireContext(), direct = true, step)
+            step != null -> Guide.connecting(requireContext(), step)
             connected -> getString(R.string.live_view_off_help)
             else -> getString(R.string.remote_help)
         }
@@ -229,6 +229,5 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
     private companion object {
         val CONNECTED = setOf(RemotePhase.LIVE, RemotePhase.TAKING_PHOTO, RemotePhase.COPYING)
         val TIMERS = listOf(0, 2, 5, 10)
-        const val THUMBNAIL = 256
     }
 }

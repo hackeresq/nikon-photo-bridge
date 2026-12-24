@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatImageView
 
-/** Shows a whole photo in a frame shaped like the camera's sensor, so the screen does not jump between photos. */
+/** Shows the whole live view picture in a frame shaped like the camera's sensor, also before there is one. */
 class PhotoView(context: Context, attributes: AttributeSet?) : AppCompatImageView(context, attributes) {
     init {
         scaleType = ScaleType.FIT_CENTER

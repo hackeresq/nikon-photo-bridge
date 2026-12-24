@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.RectF
 import android.os.Environment
 import android.os.Looper
 import android.provider.DocumentsContract
@@ -45,6 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 
@@ -128,6 +130,9 @@ class ScreensTest {
         val on = UiState(running = true, direct = true)
         assertEquals("Off", HomeText.receiving(UiState(received = 3)))
         assertEquals("Looking for the camera's Wi-Fi", HomeText.receiving(on.copy(wifi = WifiStatus.SEARCHING)))
+        val ftp = on.copy(direct = false)
+        assertEquals("Attempting to connect via Wi-Fi (FTP)", HomeText.receiving(ftp.copy(wifi = WifiStatus.SEARCHING)))
+        assertEquals("Connected via Wi-Fi (FTP). 3 this session", HomeText.receiving(ftp.copy(wifi = WifiStatus.CONNECTED, received = 3)))
         assertEquals(
             "Camera away, checking now and then. 3 this session",
             HomeText.receiving(on.copy(wifi = WifiStatus.RESTING, received = 3)),
@@ -573,6 +578,7 @@ class ScreensTest {
 
     @Test
     fun hidesTheCameraDetailsOncePhotosArrive() {
+        Settings.save(context, Settings(useFtp = true, setupDone = true, awaitingFirstPhoto = true))
         open()
         fun shown(state: UiState): Boolean {
             BridgeState.update { state }
@@ -584,9 +590,22 @@ class ScreensTest {
             assertTrue(shown(UiState(running = true)))
             assertFalse(shown(UiState(running = true, uploading = File("DSC_0001.JPG"))))
             assertFalse(shown(UiState(running = true, received = 1)))
+            Settings.save(context, Settings(useFtp = true, setupDone = true))
+            assertFalse("only while setting up", shown(UiState(running = true, wifi = WifiStatus.SEARCHING)))
+            assertEquals("Attempting to connect via Wi-Fi (FTP)", text(R.id.guide))
         } finally {
             BridgeState.update { UiState() }
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun fillsTheFrameWithThePhoto() {
+        fun shown(width: Int, height: Int) = RectF(0f, 0f, width.toFloat(), height.toFloat())
+            .also { FilledPhotoView.matrix(width, height, 300, 200).mapRect(it) }
+        assertEquals("fits exactly", RectF(0f, 0f, 300f, 200f), shown(600, 400))
+        assertEquals("a portrait, from near the top", RectF(0f, -25f, 300f, 425f), shown(400, 600))
+        assertEquals("a panorama, from the middle", RectF(-50f, 0f, 350f, 200f), shown(800, 400))
     }
 
     @Test

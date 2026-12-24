@@ -36,7 +36,7 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical">
 
-                        <com.hackeresq.photobridge.PhotoView
+                        <com.hackeresq.photobridge.FilledPhotoView
                             android:id="@+id/lastImage"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -89,17 +89,16 @@
                     android:layout_marginTop="6dp"
                     android:orientation="horizontal">
 
-                <com.google.android.material.imageview.ShapeableImageView
+                <com.hackeresq.photobridge.FilledPhotoView
                     android:id="@+id/recent1"
                     android:layout_width="0dp"
                     android:layout_height="68dp"
                     android:layout_weight="1"
                     android:contentDescription="@string/earlier_photo"
                     android:foreground="?attr/selectableItemBackground"
-                    android:scaleType="centerCrop"
                     app:shapeAppearanceOverlay="@style/Shape.Thumbnail" />
 
-                <com.google.android.material.imageview.ShapeableImageView
+                <com.hackeresq.photobridge.FilledPhotoView
                     android:id="@+id/recent2"
                     android:layout_width="0dp"
                     android:layout_height="68dp"
@@ -107,10 +106,9 @@
                     android:layout_weight="1"
                     android:contentDescription="@string/earlier_photo"
                     android:foreground="?attr/selectableItemBackground"
-                    android:scaleType="centerCrop"
                     app:shapeAppearanceOverlay="@style/Shape.Thumbnail" />
 
-                <com.google.android.material.imageview.ShapeableImageView
+                <com.hackeresq.photobridge.FilledPhotoView
                     android:id="@+id/recent3"
                     android:layout_width="0dp"
                     android:layout_height="68dp"
@@ -118,10 +116,9 @@
                     android:layout_weight="1"
                     android:contentDescription="@string/earlier_photo"
                     android:foreground="?attr/selectableItemBackground"
-                    android:scaleType="centerCrop"
                     app:shapeAppearanceOverlay="@style/Shape.Thumbnail" />
 
-                <com.google.android.material.imageview.ShapeableImageView
+                <com.hackeresq.photobridge.FilledPhotoView
                     android:id="@+id/recent4"
                     android:layout_width="0dp"
                     android:layout_height="68dp"
@@ -129,7 +126,6 @@
                     android:layout_weight="1"
                     android:contentDescription="@string/earlier_photo"
                     android:foreground="?attr/selectableItemBackground"
-                    android:scaleType="centerCrop"
                     app:shapeAppearanceOverlay="@style/Shape.Thumbnail" />
                 </LinearLayout>
             </LinearLayout>
