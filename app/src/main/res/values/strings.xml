@@ -135,6 +135,8 @@
     <string name="pair_first_skip">Skip</string>
     <string name="share_automatically">Share location with camera automatically when connected</string>
     <string name="share_automatically_help">When you open the app, it connects to the camera over Bluetooth and sends this phone\'s location, then again every 5 minutes until that connection ends. Starting the bridge or remote control ends it, as the camera then uses Wi-Fi. The camera adds the location to the photos it takes, including RAW files. Not used with FTP.</string>
+    <string name="set_clock">Set the camera\'s clock from this phone</string>
+    <string name="set_clock_help">Sets the date, time and time zone each time the app connects to the camera over Bluetooth.</string>
     <string name="pair_active">Pairing with the camera</string>
     <string name="pair_needs_access">Pairing needs Bluetooth and precise location access. You can allow both in Android\'s app settings.</string>
     <string name="paired">Paired with a camera</string>

@@ -22,11 +22,13 @@ import android.os.ParcelUuid
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import com.hackeresq.photobridge.CameraBattery
 import com.hackeresq.photobridge.CameraNetwork
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.time.ZoneId
 import java.util.UUID
 
 /** The camera turned something down, or pairing did not work out. Trying again needs the user. */
@@ -38,9 +40,11 @@ private val PAIR = uuid("2000")
 private val NAME = uuid("2002")
 private val WIFI_DETAILS = uuid("2004")
 private val CONNECTION = uuid("2005")
+private val CLOCK = uuid("2006")
 private val LOCATION = uuid("2007")
 private val STATUS = uuid("2008")
 private val FEATURES = uuid("2009")
+private val BATTERY = uuid("2a19")
 
 /** Channels on which the camera reports back, and whether it wants each report confirmed. */
 private val REPORTS = mapOf(uuid("200a") to false, uuid("2020") to true, uuid("2021") to true)
@@ -252,6 +256,8 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
     private lateinit var gatt: BluetoothGatt
     @Volatile private var reportsWanted = false
     private var session: Pair<NikonHandshake, HandshakeMessage>? = null
+    private var clockHandled = false
+    private var batteryRead: Long? = null
 
     override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
         if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
@@ -312,6 +318,8 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         do next = done.receive() while (next.what != what)
         next
     }
+
+    private fun offers(uuid: UUID) = gatt.getService(SERVICE)?.getCharacteristic(uuid) != null
 
     private suspend fun read(uuid: UUID): ByteArray? {
         val source = gatt.getService(SERVICE)?.getCharacteristic(uuid) ?: return null
@@ -390,6 +398,31 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         if (result != BluetoothGatt.GATT_SUCCESS) throw LocationRejected(result)
     }
 
+    /** Sets the camera's clock, once per connection. Not every camera needs to accept that. */
+    suspend fun setClock() {
+        if (clockHandled) return
+        clockHandled = true
+        if (!offers(CLOCK)) {
+            log("This camera's clock cannot be set over Bluetooth")
+            return
+        }
+        log("Camera clock was: ${read(CLOCK)?.hex()}")
+        val message = ClockMessage.encode(System.currentTimeMillis(), ZoneId.systemDefault())
+        log("Camera clock set to: ${message.hex()} (${write(CLOCK, message, timeoutMs = 3_000)})")
+        log("Camera clock is now: ${read(CLOCK)?.hex()}")
+    }
+
+    /** Reads how full the camera's battery is, at most every few minutes. */
+    suspend fun checkBattery() {
+        val now = SystemClock.elapsedRealtime()
+        if (batteryRead?.let { now - it < BATTERY_INTERVAL_MS } == true) return
+        val first = batteryRead == null
+        batteryRead = now
+        val answer = read(BATTERY)
+        if (first) log("Camera battery: ${answer?.hex()}")
+        CameraBattery.percent.value = answer?.singleOrNull()?.toInt()?.takeIf { it in 0..100 }
+    }
+
     /**
      * Asks the camera to turn on the Wi-Fi that remote control uses. As in tagalong, which does this
      * with a D780, it first listens to the camera's reports and reads the Wi-Fi details, which go to
@@ -434,6 +467,8 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         private const val CONNECT = "connect"
         private const val MTU = "mtu"
         private const val READ = "read"
+        // A little under the time between two automatic locations.
+        private const val BATTERY_INTERVAL_MS = 4 * 60_000L
         private const val WIFI_START_MS = 10_000L
         private const val SERVICES = "services"
 

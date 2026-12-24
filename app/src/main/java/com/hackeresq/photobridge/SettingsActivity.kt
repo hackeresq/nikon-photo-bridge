@@ -136,6 +136,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.skipInstructions.isChecked = s.skipInstructions
         binding.tagLocation.isChecked = s.tagLocation
         binding.shareLocation.isChecked = s.shareLocation
+        binding.setClock.isChecked = s.setClock
     }
 
     /** What is on screen. Fields showing an error keep their last saved value. */
@@ -151,6 +152,7 @@ class SettingsActivity : AppCompatActivity() {
             skipInstructions = binding.skipInstructions.isChecked,
             tagLocation = binding.tagLocation.isChecked,
             shareLocation = binding.shareLocation.isChecked,
+            setClock = binding.setClock.isChecked,
         )
     }
 

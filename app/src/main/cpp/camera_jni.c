@@ -314,6 +314,22 @@ live_view_is_on (void)
 	return on;
 }
 
+/* How full the camera's battery is in percent, or -1 if it does not say. */
+JNIEXPORT jint FN(nativeBattery) (JNIEnv *env, jobject self)
+{
+	CameraWidget *widget = NULL;
+	const char *text = NULL;
+	int percent = -1;
+
+	if (camera && gp_camera_get_single_config (camera, "batterylevel", &widget, context) >= GP_OK
+	    && gp_widget_get_value (widget, &text) >= GP_OK && text
+	    && (sscanf (text, "%d%%", &percent) != 1 || percent < 0 || percent > 100))
+		percent = -1;
+	if (widget)
+		gp_widget_free (widget);
+	return percent;
+}
+
 /* Ends live view and gives the camera's own buttons back, while staying connected. */
 JNIEXPORT void FN(nativeReleaseControls) (JNIEnv *env, jobject self)
 {

@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
+import com.hackeresq.photobridge.CameraBattery
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -38,6 +39,7 @@ class CameraSession(
     private val control = CameraControl
     /** Whether the phone has taken over the camera, which disables the camera's own buttons. */
     private var inControl = false
+    private var batteryChecked: Long? = null
 
     /** Runs until it is cancelled or the connection fails, then throws a [GPhotoException]. */
     suspend fun run() = withContext(cameraThread) {
@@ -47,6 +49,7 @@ class CameraSession(
         try {
             connect()
             host.onConnected()
+            checkBattery()
             copyMissedPhotos()
             while (isActive) {
                 val live = control.wantsLiveView
@@ -114,6 +117,7 @@ class CameraSession(
                 shoot()
                 continue
             }
+            checkBattery()
             try {
                 copyNewPhotos()
                 failures = 0
@@ -122,6 +126,13 @@ class CameraSession(
                 delay(100)
             }
         }
+    }
+
+    private fun checkBattery() {
+        val now = SystemClock.elapsedRealtime()
+        if (batteryChecked?.let { now - it < BATTERY_INTERVAL_MS } == true) return
+        batteryChecked = now
+        CameraBattery.percent.value = GPhoto.battery()
     }
 
     private fun copyNewPhotos() {
@@ -137,6 +148,7 @@ class CameraSession(
         while (isActive && control.wantsLiveView) {
             control.pendingFocus.getAndSet(null)?.let(::focusAt)
             if (control.shutterPressed.getAndSet(false)) shoot()
+            checkBattery()
             try {
                 val jpeg = GPhoto.preview()
                 failures = 0
@@ -215,6 +227,7 @@ class CameraSession(
         const val MAX_FAILURES = 10
         const val MAX_NETWORK_FAILURES = 2
         const val SHORT_WAIT_MS = 300
+        const val BATTERY_INTERVAL_MS = 2 * 60_000L
         const val LONG_WAIT_MS = 1_000
 
         // Shared by every session, as libgphoto2 is only ever used from one thread.

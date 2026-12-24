@@ -12,11 +12,17 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.commit
 import androidx.fragment.app.commitNow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.databinding.ActivityMainBinding
 import com.hackeresq.photobridge.location.LocationFragment
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.remote.RemoteFragment
 import com.hackeresq.photobridge.remote.RemoteViewModel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /** Holds the mode switch and shows the screen of the chosen mode. */
 class MainActivity : AppCompatActivity() {
@@ -32,6 +38,14 @@ class MainActivity : AppCompatActivity() {
         binding.toolbar.setOnMenuItemClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
             true
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(BridgeState.state, LocationShareService.state, CameraBattery.percent, CameraLinkStatus.Companion::of)
+                    .distinctUntilChanged()
+                    .collect { binding.connection.show(it) }
+            }
         }
 
         if (savedInstanceState == null) {

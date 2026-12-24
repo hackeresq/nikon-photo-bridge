@@ -15,6 +15,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.edit
 import com.hackeresq.photobridge.BridgeService
 import com.hackeresq.photobridge.BridgeState
+import com.hackeresq.photobridge.CameraBattery
 import com.hackeresq.photobridge.CameraNetwork
 import com.hackeresq.photobridge.MainActivity
 import com.hackeresq.photobridge.R
@@ -58,6 +59,8 @@ data class ShareState(
     val pairOnly: Boolean = false,
     /** Started by itself when the app opened, and ends with the Bluetooth connection. */
     val automatic: Boolean = false,
+    /** The camera has answered over Bluetooth and the connection is open. */
+    val connected: Boolean = false,
 )
 
 /** The phone's pairing with the camera's Bluetooth, separate from everything Wi-Fi. */
@@ -108,7 +111,7 @@ class LocationShareService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        update { it.copy(phase = SharePhase.OFF) }
+        update { it.copy(phase = SharePhase.OFF, connected = false) }
         super.onDestroy()
     }
 
@@ -212,6 +215,7 @@ class LocationShareService : Service() {
                     connection.send(fix.copy(time = System.currentTimeMillis()))
                     update { it.copy(phase = SharePhase.SHARING, lastSent = System.currentTimeMillis()) }
                 }
+                lookAfter(connection)
                 if (connection.endsWithin(if (fix != null) AUTOMATIC_INTERVAL_MS else SEND_INTERVAL_MS)) break
             }
             log("The camera ended the connection")
@@ -246,6 +250,7 @@ class LocationShareService : Service() {
         // The camera only offers the second half of pairing once this connection is closed. It stays on
         // its pairing screen and does not remember this phone until that is done.
         first.close()
+        update { it.copy(connected = false) }
         if (finder.isBonded(camera.name)) finder.forget(camera.name)
         delay(1_500)
         finder.bond(camera.name)
@@ -254,7 +259,15 @@ class LocationShareService : Service() {
     }
 
     private suspend fun open(camera: FoundCamera, identity: PhoneIdentity): CameraConnection =
-        CameraConnection.openAs(this, camera.device, identity, ::log)
+        CameraConnection.openAs(this, camera.device, identity, ::log).also {
+            CameraBattery.percent.value = null
+            update { it.copy(connected = true) }
+        }
+
+    private suspend fun lookAfter(connection: CameraConnection) {
+        if (Settings.load(this).setClock) connection.setClock()
+        connection.checkBattery()
+    }
 
     private suspend fun sendUntilDisconnected(connection: CameraConnection, onSent: () -> Unit) {
         val fixes = Channel<Fix>(Channel.CONFLATED)
@@ -270,6 +283,7 @@ class LocationShareService : Service() {
                     onSent()
                     update { it.copy(phase = SharePhase.SHARING, lastSent = System.currentTimeMillis()) }
                 }
+                lookAfter(connection)
                 latest = withTimeoutOrNull(SEND_INTERVAL_MS * 2) { fixes.receive() } ?: latest
             }
         } finally {
@@ -279,6 +293,7 @@ class LocationShareService : Service() {
 
     /** Runs when the user stops sharing as well, so nothing here may wait on the cancelled job. */
     private suspend fun leave(connection: CameraConnection) {
+        update { it.copy(connected = false) }
         if (wifiWanted) {
             wifiWanted = false
             update { it.copy(phase = SharePhase.OFF) }

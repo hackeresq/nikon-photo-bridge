@@ -2,6 +2,7 @@ package com.hackeresq.photobridge
 
 import androidx.exifinterface.media.ExifInterface
 import com.hackeresq.photobridge.location.CameraFinder
+import com.hackeresq.photobridge.location.ClockMessage
 import com.hackeresq.photobridge.location.ExifLocation
 import com.hackeresq.photobridge.location.Fix
 import com.hackeresq.photobridge.location.FixHistory
@@ -25,6 +26,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Instant
+import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -167,6 +169,16 @@ class LocationTest {
         assertTrue(store.paired)
         store.pairedWith("Z5_2_1234567")
         assertEquals(first, store.identity)
+    }
+
+    @Test
+    fun writesTheClockAsUtcWithTheTimeZone() {
+        fun clock(time: String, zone: String) =
+            ClockMessage.encode(Instant.parse(time).toEpochMilli(), ZoneId.of(zone)).map { it.toInt() }
+        val year = listOf(2026 and 0xFF, 2026 shr 8).map { it.toByte().toInt() }
+        assertEquals(year + listOf(12, 24, 18, 30, 5, 0, -8, 0), clock("2026-12-24T18:30:05Z", "America/Los_Angeles"))
+        assertEquals("summer time", year + listOf(7, 1, 18, 30, 5, 0, -7, 0), clock("2026-07-01T18:30:05Z", "America/Los_Angeles"))
+        assertEquals(year + listOf(12, 24, 18, 30, 5, 0, 5, 30), clock("2026-12-24T18:30:05Z", "Asia/Kolkata"))
     }
 
     @Test

@@ -42,6 +42,7 @@ class WifiStarter(private val context: Context) {
             if (camera == null || !stillNeeded()) return false
             val connection = CameraConnection.openAs(context, camera.device, identity, log)
             try {
+                if (Settings.load(context).setClock) connection.setClock()
                 connection.turnOnWifi {
                     Settings.rememberBluetoothNetwork(context, it)
                     onNetwork(it)

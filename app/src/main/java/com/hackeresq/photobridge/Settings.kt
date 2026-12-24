@@ -46,6 +46,8 @@ data class Settings(
     val awaitingFirstPhoto: Boolean = false,
     /** Connect to the camera over Bluetooth when the app opens, and send it the phone's location. */
     val shareLocation: Boolean = true,
+    /** Set the camera's clock from the phone when they connect over Bluetooth. */
+    val setClock: Boolean = true,
     /** Add the phone's location to received JPEGs. */
     val tagLocation: Boolean = false,
 ) {
@@ -131,6 +133,7 @@ data class Settings(
                 setupDone = p.getBoolean("setupDone", d.setupDone),
                 awaitingFirstPhoto = p.getBoolean("awaitingFirstPhoto", d.awaitingFirstPhoto),
                 shareLocation = p.getBoolean("shareLocation", d.shareLocation),
+                setClock = p.getBoolean("setClock", d.setClock),
                 tagLocation = p.getBoolean("tagLocation", d.tagLocation),
             )
         }
@@ -161,6 +164,7 @@ data class Settings(
                 putBoolean("setupDone", s.setupDone)
                 putBoolean("awaitingFirstPhoto", s.awaitingFirstPhoto)
                 putBoolean("shareLocation", s.shareLocation)
+                putBoolean("setClock", s.setClock)
                 putBoolean("tagLocation", s.tagLocation)
             }
         }

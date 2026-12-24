@@ -345,6 +345,34 @@ class ScreensTest {
     }
 
     @Test
+    fun showsTheConnectionNextToSettings() {
+        val sharing = ShareState(phase = SharePhase.SHARING, connected = true)
+        val off = ShareState()
+        fun status(bridge: UiState = UiState(), share: ShareState = off) = CameraLinkStatus.of(bridge, share, 80)
+        val none = CameraLinkStatus.Kind.NONE
+        val bluetooth = CameraLinkStatus.Kind.BLUETOOTH
+        val wifi = CameraLinkStatus.Kind.WIFI
+        assertEquals(CameraLinkStatus(none, false, null), status())
+        assertEquals(CameraLinkStatus(bluetooth, true, 80), status(share = sharing))
+        assertEquals(CameraLinkStatus(bluetooth, false, null), status(share = ShareState(phase = SharePhase.LOOKING)))
+        val direct = UiState(running = true, direct = true, wifi = WifiStatus.CONNECTED)
+        assertEquals("joined, but no answer yet", CameraLinkStatus(wifi, false, null), status(direct))
+        assertEquals(CameraLinkStatus(wifi, true, 80), status(direct.copy(cameraConnected = true)))
+        val ftp = UiState(running = true, wifi = WifiStatus.CONNECTED)
+        assertEquals("FTP does not tell the battery", CameraLinkStatus(wifi, true, null), status(ftp))
+
+        LocationShareService.update { sharing }
+        CameraBattery.percent.value = 80
+        open()
+        assertEquals("80%", on<TextView>(R.id.connection).text.toString())
+        LocationShareService.update { off }
+        idle()
+        assertEquals("", on<TextView>(R.id.connection).text.toString())
+        assertEquals("Not connected to the camera", on<TextView>(R.id.connection).contentDescription)
+        CameraBattery.percent.value = null
+    }
+
+    @Test
     fun offersPairingInSettings() {
         val store = PairingStore(context)
         val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()

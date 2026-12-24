@@ -6,6 +6,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.SecureRandom
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
@@ -155,5 +156,24 @@ object LocationMessage {
         put((total / 10_000 % 60).toByte())
         put((total / 100 % 100).toByte())
         put((total % 100).toByte())
+    }
+}
+
+/** The 10-byte message that sets the camera's clock. */
+object ClockMessage {
+    /**
+     * The time in UTC, then the time zone. Summer time is counted as part of the time zone rather than
+     * sent separately: it is not known how the camera combines the two, and this way it need not.
+     */
+    fun encode(time: Long, zone: ZoneId): ByteArray {
+        val utc = Instant.ofEpochMilli(time).atOffset(ZoneOffset.UTC)
+        val offset = zone.rules.getOffset(utc.toInstant()).totalSeconds / 60
+        return ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(utc.year.toShort())
+            put(utc.monthValue.toByte()).put(utc.dayOfMonth.toByte())
+            put(utc.hour.toByte()).put(utc.minute.toByte()).put(utc.second.toByte())
+            put(0) // summer time
+            put((offset / 60).toByte()).put(abs(offset % 60).toByte())
+        }.array()
     }
 }

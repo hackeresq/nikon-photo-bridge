@@ -57,6 +57,9 @@ object GPhoto {
     /** Ends live view and gives the camera's own buttons back, while staying connected. */
     fun releaseControls() = nativeReleaseControls()
 
+    /** How full the camera's battery is in percent, or null if it does not say. */
+    fun battery(): Int? = nativeBattery().takeIf { it >= 0 }
+
     /** Waits for the camera to save a photo or video, however it was taken. */
     fun waitForPhoto(timeoutMs: Int): CameraPhoto? =
         nativeWaitForPhoto(timeoutMs)?.let { (folder, name) -> CameraPhoto(folder, name) }
@@ -83,6 +86,7 @@ object GPhoto {
     private external fun nativeFocusAt(x: Double, y: Double)
     private external fun nativeCapture(): Array<String>
     private external fun nativeReleaseControls()
+    private external fun nativeBattery(): Int
     private external fun nativeWaitForPhoto(timeoutMs: Int): Array<String>?
     private external fun nativeListFiles(): IntArray
     private external fun nativeFileName(handle: Int): String
