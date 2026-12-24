@@ -1,6 +1,8 @@
 package com.hackeresq.photobridge
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -66,6 +68,27 @@ class CameraLinkTest {
     fun stop() {
         link.stop()
         idle()
+    }
+
+    @Test
+    fun canStopAfterItsServiceIsGone() {
+        // Android has already removed the receivers of a service that has ended.
+        val service = object : ContextWrapper(context) {
+            override fun unregisterReceiver(receiver: BroadcastReceiver?) =
+                throw IllegalArgumentException("Receiver not registered")
+        }
+        Settings.save(context, Settings(ssid = "Z5_2_1234", wifiKey = "12345678"))
+        val listener = object : CameraLink.Listener {
+            override fun onSearching() = Unit
+            override fun onJoined(network: Network, properties: LinkProperties) = Unit
+            override fun onLeft() = Unit
+        }
+        val link = CameraLink(service, Settings::directNetworks, listener, restAfterMs = 60_000)
+        link.start()
+        idle()
+        link.stop()
+        idle()
+        assertEquals(0, requests())
     }
 
     @Test

@@ -36,7 +36,7 @@ import java.net.InetAddress
  * It then only checks briefly when the screen turns on and about every ten minutes.
  */
 class CameraLink(
-    private val context: Context,
+    context: Context,
     /** The networks the camera may be hosting, the likeliest first. They are tried in turn. */
     private val networks: (Settings) -> List<CameraNetwork>,
     private val listener: Listener,
@@ -50,6 +50,9 @@ class CameraLink(
         fun onResting() = Unit
     }
 
+    // Outlives the service this is used from. Android removes a service's own receivers when it ends, and
+    // removing them again would crash the app.
+    private val context = context.applicationContext
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var callback: ConnectivityManager.NetworkCallback? = null

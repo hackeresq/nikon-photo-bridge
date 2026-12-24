@@ -51,7 +51,10 @@ class FoundCamera(val device: BluetoothDevice, val name: String?)
 
 /** Finds and pairs the camera. Callers hold the Bluetooth and location permissions. */
 @SuppressLint("MissingPermission")
-class CameraFinder(private val context: Context, private val log: (String) -> Unit) {
+class CameraFinder(context: Context, private val log: (String) -> Unit) {
+    // Outlives the service this is used from. Android removes a service's own receivers when it ends, and
+    // removing them again would crash the app.
+    private val context = context.applicationContext
     private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
 
     val switchedOn: Boolean get() = adapter?.isEnabled == true
