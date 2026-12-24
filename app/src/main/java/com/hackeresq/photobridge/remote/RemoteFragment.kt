@@ -39,6 +39,8 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
         InstructionsDialog.onContinue(this, ::connect)
         binding.autofocus.isChecked = model.focusFirst
         binding.autofocus.setOnCheckedChangeListener { _, checked -> model.focusFirst = checked }
+        binding.liveViewOn.isChecked = model.wantsLiveView
+        binding.liveViewOn.setOnCheckedChangeListener { _, checked -> model.wantsLiveView = checked }
         binding.shutter.setOnClickListener { model.takePhoto() }
         binding.timer.check(TIMERS.entries.first { it.value == model.timerSeconds }.key)
         binding.timer.addOnButtonCheckedListener { _, button, checked ->
@@ -154,7 +156,12 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
             RemotePhase.OFF -> state.message ?: "Not connected"
             RemotePhase.JOINING_WIFI -> "Looking for the camera's Wi-Fi"
             RemotePhase.CONNECTING -> "Connecting. Check the camera's screen in case it asks you to confirm."
-            RemotePhase.LIVE -> state.countdown?.let { "Taking the photo in $it" } ?: state.message ?: "Connected. Tap the picture to focus there."
+            RemotePhase.LIVE -> state.countdown?.let { "Taking the photo in $it" } ?: state.message
+                ?: if (state.liveView) {
+                    "Connected. Tap the picture to focus there."
+                } else {
+                    "Connected. Use the camera's own shutter button. New photos are copied to this phone while this screen is open."
+                }
             RemotePhase.TAKING_PHOTO -> "Taking the photo"
             RemotePhase.COPYING -> "Copying the photo to this phone"
             RemotePhase.DISCONNECTING -> "Disconnecting"

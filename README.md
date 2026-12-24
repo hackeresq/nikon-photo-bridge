@@ -67,6 +67,9 @@ camera's card and copied to the same folder on the phone; for RAW + JPEG only th
 
 Both modes share the same Wi-Fi settings. Tap the live view picture to focus on that spot.
 
+Turn **Live view** off to use the camera's own shutter button. The app then copies each new photo while
+the Remote screen is open. This is new and has not been tested on a Z5II yet.
+
 Live view, tap to focus and the shutter work on a Z5II. On the camera, end any FTP
 connection, then turn on **Network menu > Connect to smart device > Wi-Fi connection**. If connecting fails, **Copy connection log** shows
 what the camera answered.

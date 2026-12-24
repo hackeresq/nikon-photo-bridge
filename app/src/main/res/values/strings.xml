@@ -32,6 +32,7 @@
     <string name="disconnect">Disconnect</string>
     <string name="shutter">Take photo</string>
     <string name="autofocus">Focus before each photo</string>
+    <string name="live_view_on">Live view (turn off to use the camera\'s buttons)</string>
     <string name="live_view">Live view from the camera</string>
     <string name="copy_log">Copy connection log</string>
     <string name="log_copied">Connection log copied</string>

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hackeresq.photobridge.BridgeState
@@ -38,6 +39,8 @@ data class RemoteState(
     val connectLog: String? = null,
     /** Seconds left on the self-timer, or null when it is not running. */
     val countdown: Int? = null,
+    /** Off means the camera's own buttons work and the app copies whatever they take. */
+    val liveView: Boolean = true,
 )
 
 /** A spot the user tapped. [x] and [y] run from 0 to 1 across the live view picture. */
@@ -58,6 +61,10 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
 
     @Volatile
     var focusFirst = true
+
+    /** Whether the phone shows live view. The camera's own buttons only work without it. */
+    @Volatile
+    var wantsLiveView = true
 
     /** Self-timer in seconds, 0 for none. */
     var timerSeconds = 0
@@ -122,7 +129,7 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun focusAt(x: Float, y: Float) {
-        if (_state.value.phase != RemotePhase.LIVE) return
+        if (_state.value.phase != RemotePhase.LIVE || !_state.value.liveView) return
         val tap = FocusTap(x, y)
         _focus.value = tap
         pendingFocus.set(tap)
@@ -180,7 +187,7 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
                     log += "\nPort ${PortCheck.PTP_IP_PORT} on $address: ${check.detail}"
                     throw if (check.advice != null) GPhotoException(check.advice, e.code) else e
                 }
-                runLiveView()
+                runSession()
             } catch (e: GPhotoException) {
                 failure = e.message
             } finally {
@@ -219,12 +226,57 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun CoroutineScope.runLiveView() {
-        setPhase(RemotePhase.LIVE)
-        var failures = 0
+    private suspend fun CoroutineScope.runSession() {
+        val newPhotos = NewPhotos()
         while (isActive) {
+            val live = wantsLiveView
+            _state.update { it.copy(phase = nextPhase(it, RemotePhase.LIVE), message = null, liveView = live) }
+            if (live) runLiveView(newPhotos) else watchForPhotos(newPhotos)
+        }
+    }
+
+    /** Leaves the camera to its own buttons and copies each photo they take. */
+    private suspend fun CoroutineScope.watchForPhotos(newPhotos: NewPhotos) {
+        _frame.value = null
+        _focus.value = null
+        pendingFocus.set(null)
+        GPhoto.releaseControls()
+        var failures = 0
+        while (isActive && !wantsLiveView) {
+            if (shutterPressed.getAndSet(false)) {
+                shoot(newPhotos)
+                GPhoto.releaseControls() // taking a photo from the phone takes control again
+            }
+            try {
+                val added = GPhoto.waitForPhoto(EVENT_WAIT_MS)
+                failures = 0
+                val now = SystemClock.elapsedRealtime()
+                val photos = listOfNotNull(added?.let { newPhotos.added(it, now) }) + newPhotos.rawsToCopy(now)
+                photos.forEach { copyNew(it, newPhotos) }
+            } catch (e: GPhotoException) {
+                if (++failures >= if (e.isNetworkError) MAX_NETWORK_FAILURES else MAX_FAILED_FRAMES) throw e
+                delay(100)
+            }
+        }
+    }
+
+    private fun copyNew(photo: CameraPhoto, newPhotos: NewPhotos) {
+        setPhase(RemotePhase.COPYING)
+        val message = try {
+            copyToGallery(photo)
+            newPhotos.copied(photo)
+            "Saved ${photo.name}"
+        } catch (e: Exception) {
+            "${photo.name} was not copied: ${e.message ?: e.javaClass.simpleName}"
+        }
+        _state.update { it.copy(phase = nextPhase(it, RemotePhase.LIVE), message = message) }
+    }
+
+    private suspend fun CoroutineScope.runLiveView(newPhotos: NewPhotos) {
+        var failures = 0
+        while (isActive && wantsLiveView) {
             pendingFocus.getAndSet(null)?.let(::focusAt)
-            if (shutterPressed.getAndSet(false)) shoot()
+            if (shutterPressed.getAndSet(false)) shoot(newPhotos)
             try {
                 val jpeg = GPhoto.preview()
                 failures = 0
@@ -250,13 +302,15 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(message = problem ?: "Focused", connectLog = problem) }
     }
 
-    private fun shoot() {
+    private fun shoot(newPhotos: NewPhotos) {
         setPhase(RemotePhase.TAKING_PHOTO)
         val message = try {
             val focusProblem = if (focusFirst) focusBeforePhoto() else null
-            val photos = CameraPhoto.toCopy(GPhoto.capture())
+            val shot = GPhoto.capture()
+            val photos = CameraPhoto.toCopy(shot)
             setPhase(RemotePhase.COPYING)
             photos.forEach(::copyToGallery)
+            shot.forEach(newPhotos::copied)
             listOfNotNull("Saved " + photos.joinToString { it.name }, focusProblem).joinToString(". ")
         } catch (e: Exception) {
             e.message ?: e.javaClass.simpleName
@@ -292,6 +346,7 @@ class RemoteViewModel(private val app: Application) : AndroidViewModel(app) {
         const val CONNECT_ATTEMPTS = 3
         const val MAX_FAILED_FRAMES = 10
         const val MAX_NETWORK_FAILURES = 2
+        const val EVENT_WAIT_MS = 300
 
         // Shared by every instance, so a new session waits for the previous one to close the camera.
         val cameraThread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()

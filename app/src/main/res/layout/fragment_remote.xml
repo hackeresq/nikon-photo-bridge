@@ -62,6 +62,15 @@
             android:textAppearance="?attr/textAppearanceTitleMedium" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/liveViewOn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:minHeight="48dp"
+            android:saveEnabled="false"
+            android:text="@string/live_view_on" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/autofocus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

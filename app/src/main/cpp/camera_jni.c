@@ -282,6 +282,72 @@ now_ms (void)
 	return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
+static int
+change_setting (const char *name, const void *value)
+{
+	CameraWidget *widget = NULL;
+	int ret = gp_camera_get_single_config (camera, name, &widget, context);
+
+	if (ret >= GP_OK)
+		ret = gp_widget_set_value (widget, value);
+	/* The control mode always reads as 0, so setting it to 0 would be skipped as no change. */
+	if (ret >= GP_OK)
+		ret = gp_widget_set_changed (widget, 1);
+	if (ret >= GP_OK)
+		ret = gp_camera_set_single_config (camera, name, widget, context);
+	if (widget)
+		gp_widget_free (widget);
+	return ret;
+}
+
+/* Ends live view and gives the camera's own buttons back, while staying connected. */
+JNIEXPORT void FN(nativeReleaseControls) (JNIEnv *env, jobject self)
+{
+	int off = 0;
+	int ret = camera ? GP_ERROR_CAMERA_BUSY : GP_ERROR_BAD_PARAMETERS;
+
+	/* The camera is busy for a moment after a photo. */
+	for (int attempt = 0; attempt < 10 && ret == GP_ERROR_CAMERA_BUSY; attempt++) {
+		if (attempt)
+			usleep (200 * 1000);
+		ret = change_setting ("viewfinder", &off);
+	}
+	if (ret >= GP_OK)
+		ret = change_setting ("controlmode", "0");
+	if (ret < GP_OK)
+		throw_error (env, "Could not release the camera's buttons", ret);
+	else
+		last_error[0] = 0;
+}
+
+/* Waits for the camera to save a file. Returns its folder and name, or null if there was none. */
+JNIEXPORT jobjectArray FN(nativeWaitForPhoto) (JNIEnv *env, jobject self, jint timeout_ms)
+{
+	CameraEventType type = GP_EVENT_UNKNOWN;
+	void *data = NULL;
+	jobjectArray result = NULL;
+	int ret = camera
+		? gp_camera_wait_for_event (camera, timeout_ms, &type, &data, context)
+		: GP_ERROR_BAD_PARAMETERS;
+
+	if (ret < GP_OK) {
+		throw_error (env, "Lost track of new photos", ret);
+	} else if (type == GP_EVENT_FILE_ADDED && data) {
+		const CameraFilePath *photo = data;
+		jclass string_type = (*env)->FindClass (env, "java/lang/String");
+		jstring folder = string_type ? (*env)->NewStringUTF (env, photo->folder) : NULL;
+		jstring name = folder ? (*env)->NewStringUTF (env, photo->name) : NULL;
+
+		result = name ? (*env)->NewObjectArray (env, 2, string_type, NULL) : NULL;
+		if (result) {
+			(*env)->SetObjectArrayElement (env, result, 0, folder);
+			(*env)->SetObjectArrayElement (env, result, 1, name);
+		}
+	}
+	free (data);
+	return result;
+}
+
 /* Takes a photo. Returns folder, name, folder, name, ... for each file the camera saved. */
 JNIEXPORT jobjectArray FN(nativeCapture) (JNIEnv *env, jobject self)
 {

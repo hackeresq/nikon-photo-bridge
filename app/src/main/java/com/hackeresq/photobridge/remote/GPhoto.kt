@@ -53,6 +53,13 @@ object GPhoto {
 
     fun capture(): List<CameraPhoto> = nativeCapture().toList().chunked(2) { (folder, name) -> CameraPhoto(folder, name) }
 
+    /** Ends live view and gives the camera's own buttons back, while staying connected. */
+    fun releaseControls() = nativeReleaseControls()
+
+    /** Waits for the camera to save a photo or video, however it was taken. */
+    fun waitForPhoto(timeoutMs: Int): CameraPhoto? =
+        nativeWaitForPhoto(timeoutMs)?.let { (folder, name) -> CameraPhoto(folder, name) }
+
     fun download(photo: CameraPhoto, target: File) = nativeDownload(photo.folder, photo.name, target.absolutePath)
 
     private external fun nativeConnect(address: String, settingsDir: String)
@@ -62,5 +69,7 @@ object GPhoto {
     private external fun nativeAutofocus()
     private external fun nativeFocusAt(x: Double, y: Double)
     private external fun nativeCapture(): Array<String>
+    private external fun nativeReleaseControls()
+    private external fun nativeWaitForPhoto(timeoutMs: Int): Array<String>?
     private external fun nativeDownload(folder: String, name: String, target: String)
 }
