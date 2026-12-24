@@ -18,6 +18,10 @@ nsg (Nikon Smart GPS), by Rui Hu, HowenXu and contributors
   The Bluetooth handshake and location message are adapted from it. nsg builds on
   furble, https://github.com/gkoh/furble.
 
+tagalong
+  Apache License, version 2.0
+  The way the app asks the camera to turn on its Wi-Fi follows it.
+
 Apache FtpServer 1.2.1 and Apache MINA 2.2.4
   Copyright The Apache Software Foundation
   Apache License 2.0 (full text below)

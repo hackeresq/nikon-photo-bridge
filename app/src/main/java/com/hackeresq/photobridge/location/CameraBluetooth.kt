@@ -39,6 +39,10 @@ private val WIFI_DETAILS = uuid("2004")
 private val CONNECTION = uuid("2005")
 private val LOCATION = uuid("2007")
 private val STATUS = uuid("2008")
+private val FEATURES = uuid("2009")
+
+/** Channels on which the camera reports back, and whether it wants each report confirmed. */
+private val REPORTS = mapOf(uuid("200a") to false, uuid("2020") to true, uuid("2021") to true)
 private val SUBSCRIPTION = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 private const val NIKON = 0x0399
 
@@ -218,12 +222,13 @@ class CameraFinder(private val context: Context, private val log: (String) -> Un
 /** An open Bluetooth connection to the camera. Every call fails with an IOException once it drops. */
 @SuppressLint("MissingPermission")
 class CameraConnection private constructor(private val log: (String) -> Unit) : BluetoothGattCallback() {
-    private class Done(val what: Any, val status: Int)
+    private class Done(val what: Any, val status: Int, val bytes: ByteArray? = null)
 
     private val done = Channel<Done>(Channel.UNLIMITED)
     private val pairing = Channel<ByteArray>(Channel.UNLIMITED)
     private val status = Channel<ByteArray>(Channel.UNLIMITED)
     private lateinit var gatt: BluetoothGatt
+    @Volatile private var reportsWanted = false
 
     override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
         if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
@@ -253,13 +258,13 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
     override fun onCharacteristicRead(
         gatt: BluetoothGatt, source: BluetoothGattCharacteristic, value: ByteArray, status: Int,
     ) {
-        done.trySend(Done(READ, status))
+        done.trySend(Done(READ, status, value))
     }
 
     @Deprecated("Only called before Android 13")
     @Suppress("DEPRECATION")
     override fun onCharacteristicRead(gatt: BluetoothGatt, source: BluetoothGattCharacteristic, status: Int) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) done.trySend(Done(READ, status))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) done.trySend(Done(READ, status, source.value?.copyOf()))
     }
 
     override fun onCharacteristicChanged(gatt: BluetoothGatt, source: BluetoothGattCharacteristic, value: ByteArray) {
@@ -267,6 +272,7 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
             PAIR -> pairing.trySend(value)
             STATUS -> status.trySend(value)
         }
+        if (reportsWanted && source.uuid != PAIR) log("Camera reports on ${source.uuid.short}: ${value.hex()}")
     }
 
     @Deprecated("Only called before Android 13")
@@ -276,10 +282,18 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
     }
 
     /** Waits for [what] to finish. Late answers to earlier steps are skipped. */
-    private suspend fun finished(what: Any, timeoutMs: Long = 10_000): Int? = withTimeoutOrNull(timeoutMs) {
+    private suspend fun finished(what: Any, timeoutMs: Long = 10_000): Int? = result(what, timeoutMs)?.status
+
+    private suspend fun result(what: Any, timeoutMs: Long): Done? = withTimeoutOrNull(timeoutMs) {
         var next: Done
         do next = done.receive() while (next.what != what)
-        next.status
+        next
+    }
+
+    private suspend fun read(uuid: UUID): ByteArray? {
+        val source = gatt.getService(SERVICE)?.getCharacteristic(uuid) ?: return null
+        if (!gatt.readCharacteristic(source)) return null
+        return result(READ, 5_000)?.takeIf { it.status == BluetoothGatt.GATT_SUCCESS }?.bytes
     }
 
     private fun target(uuid: UUID): BluetoothGattCharacteristic =
@@ -354,17 +368,33 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
     }
 
     /**
-     * Asks the camera to turn on the Wi-Fi that remote control uses. Apps known to work read the Wi-Fi
-     * details first, and hanging up right after the request seems to cancel it.
+     * Asks the camera to turn on the Wi-Fi that remote control uses. As in tagalong, which does this
+     * with a D780, it first listens to the camera's reports and reads the Wi-Fi details.
      */
     suspend fun turnOnWifi() {
-        val details = gatt.getService(SERVICE)?.getCharacteristic(WIFI_DETAILS)
-        val read = if (details != null && gatt.readCharacteristic(details)) finished(READ, 5_000) else null
-        log("Wi-Fi details read ($read)")
+        reportsWanted = true
+        for ((channel, confirmed) in REPORTS) {
+            val kind = if (confirmed) {
+                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+            } else {
+                BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            }
+            val problem = runCatching { subscribe(channel, kind) }.exceptionOrNull()
+            log("Listening on ${channel.short}: ${problem?.message ?: "yes"}")
+        }
+        log("Features: ${read(FEATURES)?.hex()}")
+        // The rest of the details are the Wi-Fi name and key, which do not belong in a log.
+        val details = read(WIFI_DETAILS)
+        log("Wi-Fi details: ${details?.size} bytes, type ${details?.firstOrNull()}")
         log("Camera Wi-Fi requested (${write(CONNECTION, byteArrayOf(1), timeoutMs = 3_000)})")
+        log("Connection state: ${read(CONNECTION)?.hex()}")
         val ended = withTimeoutOrNull(WIFI_START_MS) { runCatching { while (true) done.receive() }.exceptionOrNull() }
-        log(if (ended == null) "Hanging up" else "The camera hung up to start its Wi-Fi")
+        log(if (ended == null) "Hanging up" else "The camera hung up")
     }
+
+    private val UUID.short: String get() = toString().substring(4, 8)
+
+    private fun ByteArray.hex() = take(16).joinToString(" ") { "%02x".format(it) }
 
     fun close() {
         gatt.disconnect()
