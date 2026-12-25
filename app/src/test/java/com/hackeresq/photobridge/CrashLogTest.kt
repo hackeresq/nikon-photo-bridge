@@ -18,8 +18,8 @@ class CrashLogTest {
 
     @Test
     fun readsWhyTheCameraCodeCrashed() {
-        val signal = byteArrayOf(1 shl 3, 6) + part(2, "SIGABRT".toByteArray())
-        val pid = byteArrayOf(5 shl 3, 0x85.toByte(), 0x4e)
+        val signal = byteArrayOf(8, 6) + part(2, "SIGABRT".toByteArray())
+        val pid = byteArrayOf(40, 0x85.toByte(), 0x4e)
         val tombstone = part(2, "phone".toByteArray()) + pid + part(10, signal) + part(14, "fdsan: closed".toByteArray())
         assertEquals("SIGABRT: fdsan: closed", CrashLog.nativeCause(tombstone))
         assertNull(CrashLog.nativeCause(pid))
