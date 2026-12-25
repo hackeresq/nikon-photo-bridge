@@ -86,6 +86,9 @@ class PastPhotosTest {
         assertEquals("Looking for photos", title(PastState()))
         assertEquals("Nothing new", title(PastState(found = FoundPhotos(emptyList(), 2))))
         assertEquals("No photos from this time", title(PastState(found = FoundPhotos(emptyList(), 0))))
+        fun copying(bridge: UiState) = PastText.of(PastState(PastState.Step.COPYING), bridge, false, "") { "" }.detail
+        assertTrue(copying(connected).endsWith("New photos you take still arrive."))
+        assertTrue(copying(connected.copy(onlyPast = true)).endsWith("disconnects from the camera when this is done."))
         val found = PastText.of(PastState(found = FoundPhotos(listOf(first, second), 1)), connected, false, "") { "$it B" }
         assertEquals("2 photos to get", found.title)
         assertEquals("About 3000 B. 1 more from this time is already on your phone and will be skipped.", found.detail)

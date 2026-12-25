@@ -608,6 +608,27 @@ class ScreensTest {
     }
 
     @Test
+    fun leavesReceivingOffForPastPhotos() {
+        open()
+        val app = shadowOf(context as android.app.Application)
+        try {
+            BridgeState.update { UiState(running = true, direct = true, onlyPast = true, cameraConnected = true) }
+            idle()
+            assertFalse(on<CompoundButton>(R.id.receive).isChecked)
+            assertEquals("Off", text(R.id.receiveStatus))
+
+            on<View>(R.id.pastRow).performClick()
+            idle()
+            CameraControl.update { RemoteState(RemotePhase.LIVE) }
+            while (app.nextStartedService != null) Unit
+            goBack()
+            assertEquals("com.hackeresq.photobridge.STOP", app.nextStartedService?.action)
+        } finally {
+            BridgeState.update { UiState() }
+        }
+    }
+
+    @Test
     fun getsPastPhotos() {
         open()
         on<View>(R.id.pastRow).performClick()

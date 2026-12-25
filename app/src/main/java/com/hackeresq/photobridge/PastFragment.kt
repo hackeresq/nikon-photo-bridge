@@ -59,11 +59,11 @@ class PastFragment : Fragment(R.layout.fragment_past) {
         if (requireActivity().isChangingConfigurations) return
         PastPhotos.screenOpen = false
         if (PastPhotos.state.value.step == Step.DONE) PastPhotos.stop()
-        // As with remote control, someone who prefers FTP does not want this connection any longer than
-        // needed. Android's own dialog about joining Wi-Fi can also be what is covering this screen.
+        if (PastPhotos.copying || !BridgeState.state.value.onlyPast) return
+        // Android's own dialog about joining Wi-Fi can also be what is covering this screen.
         val phase = CameraControl.state.value.phase
         val joining = phase == RemotePhase.OFF || phase == RemotePhase.JOINING_WIFI
-        if (!PastPhotos.copying && !joining && Settings.load(requireContext()).useFtp) BridgeService.stop(requireContext())
+        if (isRemoving || requireActivity().isFinishing || !joining) BridgeService.stop(requireContext())
     }
 
     private fun setUpChoice() = with(binding) {
@@ -122,7 +122,7 @@ class PastFragment : Fragment(R.layout.fragment_past) {
 
     private fun connect() {
         val problem = Settings.load(requireContext()).remoteProblem()
-        if (problem != null) showSettingsProblem(problem) else BridgeService.start(requireContext(), direct = true)
+        if (problem != null) showSettingsProblem(problem) else BridgeService.startForPastPhotos(requireContext())
     }
 
     private fun render() {

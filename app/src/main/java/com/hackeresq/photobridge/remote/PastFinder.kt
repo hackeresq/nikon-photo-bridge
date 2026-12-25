@@ -45,7 +45,9 @@ class PastFinder(private val filesByCard: () -> List<IntArray>, private val look
     companion object {
         private const val ENOUGH = 25
         private const val SAMPLES = 16
-        private const val SAME_SHOT_MS = 2_000L
+
+        /** The camera can date the files of one photo a little apart, as it writes them one after the other. */
+        private const val SAME_SHOT_MS = 60_000L
 
         /**
          * Which of [files] to copy, the oldest first: no videos, a RAW only if there is no JPEG or HEIF
@@ -59,8 +61,17 @@ class PastFinder(private val filesByCard: () -> List<IntArray>, private val look
                 shots[raw.shot].orEmpty().none { abs(it.takenAt - raw.takenAt) <= SAME_SHOT_MS }
             }
             return (pictures + alone)
-                .distinctBy { it.name.uppercase() to it.takenAt }
+                .groupBy { it.name.uppercase() }.values.flatMap(::withoutCopies)
                 .sortedWith(compareBy({ it.takenAt }, { it.name }))
+        }
+
+        /** Leaves out what is also on the other card. [sameName] can hold different photos too, as names are used again. */
+        private fun withoutCopies(sameName: List<CameraPhoto>): List<CameraPhoto> {
+            val kept = mutableListOf<CameraPhoto>()
+            for (photo in sameName.sortedBy { it.takenAt }) {
+                if (kept.none { photo.takenAt - it.takenAt <= SAME_SHOT_MS }) kept += photo
+            }
+            return kept
         }
 
         private val CameraPhoto.shot get() = name.uppercase().substringBeforeLast('.')

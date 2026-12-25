@@ -13,10 +13,11 @@ data class PastText(val title: String, val detail: String) {
                 state.step == Step.DONE -> done(state, folder)
                 state.step == Step.COPYING -> PastText(
                     "${state.finished} of ${count(state.total)}",
-                    if (bridge.cameraConnected) {
-                        "You can leave this screen or the app. New photos you take still arrive."
-                    } else {
-                        "${HomeText.receiving(bridge).removeSuffix(".")}. This continues once the camera is back."
+                    when {
+                        !bridge.cameraConnected ->
+                            "${HomeText.receiving(bridge).removeSuffix(".")}. This continues once the camera is back."
+                        bridge.receiving -> "You can leave this screen or the app. New photos you take still arrive."
+                        else -> "You can leave this screen or the app. It disconnects from the camera when this is done."
                     },
                 )
                 !bridge.running || !bridge.direct -> if (ftp) {
@@ -26,7 +27,7 @@ data class PastText(val title: String, val detail: String) {
                             "Smart device connection, and FTP stops while it runs.",
                     )
                 } else {
-                    PastText("Not connected", "Connect to see which photos there are. This also switches on Receive photos.")
+                    PastText("Not connected", "Connect to see which photos there are. It disconnects again when you leave this screen.")
                 }
                 !bridge.cameraConnected -> PastText("Getting connected", HomeText.receiving(bridge))
                 state.problem != null -> PastText("Could not look for photos", state.problem)

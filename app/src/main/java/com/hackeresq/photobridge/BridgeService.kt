@@ -87,8 +87,13 @@ class BridgeService : Service() {
         val current = BridgeState.state.value.direct
         val direct = intent?.takeIf { it.hasExtra(EXTRA_DIRECT) }?.getBooleanExtra(EXTRA_DIRECT, true)
             ?: if (started) current else !Settings.load(this).useFtp
+        val onlyPast = intent?.takeIf { it.hasExtra(EXTRA_ONLY_PAST) }?.getBooleanExtra(EXTRA_ONLY_PAST, false)
         if (started && direct != current) shutDown()
         if (started) {
+            if (onlyPast == false && BridgeState.state.value.onlyPast) {
+                BridgeState.update { it.copy(onlyPast = false) }
+                BridgeState.log("Receiving switched on")
+            }
             link?.wakeUp()
             // Started from the tile, Android only allows location once the app has been opened.
             if (tracker != null && !locationAllowed) {
@@ -96,9 +101,10 @@ class BridgeService : Service() {
                 followLocation(BridgeState.state.value.wifi)
             }
         } else {
-            startUp(direct)
+            startUp(direct, onlyPast == true)
         }
-        return START_STICKY
+        // Android may start it again later, which would be without the reason it was started for.
+        return if (BridgeState.state.value.onlyPast) START_NOT_STICKY else START_STICKY
     }
 
     override fun onDestroy() {
@@ -130,7 +136,7 @@ class BridgeService : Service() {
         if (!locationAllowed || !started || wifi == WifiStatus.RESTING) tracker?.pause() else tracker?.follow()
     }
 
-    private fun startUp(direct: Boolean) {
+    private fun startUp(direct: Boolean, onlyPast: Boolean) {
         val settings = Settings.load(this)
         // The camera keeps one connection at a time. If location was being shared, that connection is
         // used to ask for the camera's Wi-Fi.
@@ -158,6 +164,7 @@ class BridgeService : Service() {
             UiState(
                 running = true,
                 direct = direct,
+                onlyPast = onlyPast,
                 wifi = if (settings.manageWifi) WifiStatus.SEARCHING else WifiStatus.MANUAL,
                 phoneIp = if (settings.manageWifi || direct) null else currentWifiIp(),
                 ftpPort = settings.ftpPort,
@@ -166,7 +173,7 @@ class BridgeService : Service() {
                 log = it.log,
             )
         }
-        BridgeState.log("Receiving switched on")
+        BridgeState.log(if (onlyPast) "Connecting for past photos" else "Receiving switched on")
 
         val watching = scope.launch { observe() }
         observers = watching
@@ -278,7 +285,7 @@ class BridgeService : Service() {
     private suspend fun observe(): Unit = coroutineScope {
         launch {
             PastPhotos.state.map { it.step }.distinctUntilChanged().drop(1).collect { step ->
-                if (step == PastState.Step.DONE) endAfterPastPhotos()
+                if (step == PastState.Step.DONE) endIfUnused()
             }
         }
         launch { BridgeState.state.map { it.wifi }.distinctUntilChanged().collect(::followLocation) }
@@ -295,11 +302,10 @@ class BridgeService : Service() {
         }
     }
 
-    /** Someone who receives over FTP only wanted this connection for the past photos. */
-    private fun endAfterPastPhotos() {
-        val inUse = PastPhotos.screenOpen || CameraControl.screenOpen
-        if (inUse || !BridgeState.state.value.direct || !Settings.load(this).useFtp) return
-        stop(this)
+    /** Ends a connection that was only for past photos, once they are copied and nobody is looking. */
+    private fun endIfUnused() {
+        val inUse = PastPhotos.copying || PastPhotos.screenOpen || CameraControl.screenOpen
+        if (BridgeState.state.value.onlyPast && !inUse) stop(this)
     }
 
     /** Stays connected to the camera until [camera] is cancelled. Main thread only. */
@@ -359,6 +365,11 @@ class BridgeService : Service() {
             wakeLock?.acquire()
             BridgeState.log("Connected to the camera")
             BridgeState.update { it.copy(cameraConnected = true, cameraProblem = null) }
+            // The user may have left while the phone was still joining the camera's Wi-Fi.
+            scope.launch {
+                delay(UNUSED_MS)
+                endIfUnused()
+            }
         }
 
         override fun onCopyStarted(file: File) {
@@ -409,10 +420,11 @@ class BridgeService : Service() {
         }
         releaseWakeLock()
         wakeLock = null
-        BridgeState.log("Receiving switched off")
+        BridgeState.log(if (BridgeState.state.value.onlyPast) "Disconnected after past photos" else "Receiving switched off")
         BridgeState.update {
             it.copy(
                 running = false,
+                onlyPast = false,
                 wifi = WifiStatus.OFF,
                 phoneIp = null,
                 cameraConnected = false,
@@ -443,6 +455,7 @@ class BridgeService : Service() {
 
         override fun onResting() {
             BridgeState.update { it.copy(wifi = WifiStatus.RESTING, phoneIp = null) }
+            scope.launch { endIfUnused() }
         }
     }
 
@@ -590,6 +603,8 @@ class BridgeService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.hackeresq.photobridge.STOP"
         private const val EXTRA_DIRECT = "direct"
+        private const val EXTRA_ONLY_PAST = "onlyPast"
+        private const val UNUSED_MS = 10_000L
         private const val ASK_FIRST_MS = 12_000L
         private const val HAND_OVER_MS = 10_000L
         private const val FIRST_RECONNECT_MS = 2_000L
@@ -604,6 +619,22 @@ class BridgeService : Service() {
         fun start(context: Context, direct: Boolean? = null) {
             val intent = Intent(context, BridgeService::class.java)
             if (direct != null) intent.putExtra(EXTRA_DIRECT, direct)
+            context.startForegroundService(intent)
+        }
+
+        /** Switches receiving on, also if there is already a connection that is only for past photos. */
+        fun receive(context: Context) {
+            val intent = Intent(context, BridgeService::class.java)
+                .putExtra(EXTRA_DIRECT, !Settings.load(context).useFtp)
+                .putExtra(EXTRA_ONLY_PAST, false)
+            context.startForegroundService(intent)
+        }
+
+        /** Connects without switching receiving on. */
+        fun startForPastPhotos(context: Context) {
+            val intent = Intent(context, BridgeService::class.java)
+                .putExtra(EXTRA_DIRECT, true)
+                .putExtra(EXTRA_ONLY_PAST, true)
             context.startForegroundService(intent)
         }
 

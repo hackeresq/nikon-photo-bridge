@@ -23,7 +23,7 @@ class BridgeTile : TileService() {
     override fun onStartListening() {
         updates?.cancel()
         updates = scope.launch {
-            BridgeState.state.map { it.running }.distinctUntilChanged().collect { running ->
+            BridgeState.state.map { it.receiving }.distinctUntilChanged().collect { running ->
                 qsTile?.apply {
                     state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
                     updateTile()
@@ -42,7 +42,7 @@ class BridgeTile : TileService() {
     }
 
     override fun onClick() {
-        if (BridgeState.state.value.running) {
+        if (BridgeState.state.value.receiving) {
             BridgeService.stop(this)
             return
         }
@@ -51,7 +51,7 @@ class BridgeTile : TileService() {
             return
         }
         try {
-            BridgeService.start(this)
+            BridgeService.receive(this)
         } catch (e: IllegalStateException) {
             // Android did not allow starting from the background, so go through the app.
             openApp(start = true)

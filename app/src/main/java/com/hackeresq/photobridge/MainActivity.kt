@@ -126,7 +126,7 @@ class MainActivity : AppCompatActivity() {
     private fun startIfAsked(intent: Intent) {
         if (intent.action != ACTION_START_BRIDGE) return
         // Other apps can send this too, so it does no more than the start button would.
-        if (Settings.load(this).transferProblem() == null) BridgeService.start(this)
+        if (Settings.load(this).transferProblem() == null) BridgeService.receive(this)
     }
 
     /** During remote control the volume buttons work as the shutter button. */

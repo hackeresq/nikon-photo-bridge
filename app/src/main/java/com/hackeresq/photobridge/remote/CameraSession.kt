@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
+import com.hackeresq.photobridge.BridgeState
 import com.hackeresq.photobridge.CameraBattery
 import com.hackeresq.photobridge.SavedPhotos
 import kotlinx.coroutines.CoroutineScope
@@ -104,7 +105,8 @@ class CameraSession(
     /** Fetches what was taken while the phone was away. */
     private fun CoroutineScope.copyMissedPhotos() {
         val files = GPhoto.listFiles()
-        for (handle in catchUp.missed(files)) {
+        val missed = if (BridgeState.state.value.receiving) catchUp.missed(files) else emptyList()
+        for (handle in missed) {
             if (!isActive) return
             val photo = GPhoto.photo(handle) ?: continue
             newPhotos.added(photo, SystemClock.elapsedRealtime())?.let(::copy)
@@ -215,6 +217,7 @@ class CameraSession(
     /** Returns whether there was a photo, in which case more may be waiting. */
     private fun copyNewPhotos(): Boolean {
         val added = GPhoto.nextPhoto()
+        if (!BridgeState.state.value.receiving) return added != null
         val now = SystemClock.elapsedRealtime()
         added?.let { newPhotos.added(it, now) }?.let(::copy)
         newPhotos.rawsToCopy(now).forEach(::copy)

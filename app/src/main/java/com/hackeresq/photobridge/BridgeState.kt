@@ -16,6 +16,8 @@ data class UiState(
     val running: Boolean = false,
     /** The app fetches photos over the camera's smart device connection, instead of FTP. */
     val direct: Boolean = false,
+    /** Connected for past photos while receiving is off. New photos stay on the camera, and it ends by itself. */
+    val onlyPast: Boolean = false,
     /** Why the app could not connect to the camera directly. It keeps trying. */
     val cameraProblem: String? = null,
     val wifi: WifiStatus = WifiStatus.OFF,
@@ -32,7 +34,10 @@ data class UiState(
     val lastName: String? = null,
     val lastUri: Uri? = null,
     val log: List<String> = emptyList(),
-)
+) {
+    /** What the Receive photos switch shows. */
+    val receiving: Boolean get() = running && !onlyPast
+}
 
 /** Shared between the service (which writes) and the activity (which displays). */
 object BridgeState {

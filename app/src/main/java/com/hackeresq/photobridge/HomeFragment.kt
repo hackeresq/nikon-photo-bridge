@@ -80,9 +80,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     /** The switch only moves once receiving has really started or stopped. */
     private fun switchReceiving() {
-        val running = BridgeState.state.value.running
-        binding.receive.isChecked = running
-        if (running) {
+        val receiving = BridgeState.state.value.receiving
+        binding.receive.isChecked = receiving
+        if (receiving) {
             BridgeService.stop(requireContext())
         } else {
             val settings = Settings.load(requireContext())
@@ -111,7 +111,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     private fun startBridge() {
-        context?.let { BridgeService.start(it) }
+        context?.let(BridgeService::receive)
     }
 
     private fun switchSharing(on: Boolean) {
@@ -150,12 +150,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val state = BridgeState.state.value
         showSwitches(settings, state, LocationShareService.state.value)
         cards.show(state)
-        showGuide(settings, state)
+        showGuide(settings, state.copy(running = state.receiving))
     }
 
     private fun showSwitches(settings: Settings, state: UiState, share: ShareState) = with(binding) {
-        receive.isChecked = state.running
-        receiveStatus.text = HomeText.receiving(state)
+        receive.isChecked = state.receiving
+        receiveStatus.text = HomeText.receiving(state.copy(running = state.receiving))
 
         val paired = PairingStore(requireContext()).paired
         val ftp = if (state.running) !state.direct else settings.useFtp

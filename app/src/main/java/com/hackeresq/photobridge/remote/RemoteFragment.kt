@@ -99,7 +99,8 @@ class RemoteFragment : Fragment(R.layout.fragment_remote) {
         // joined, Android's own approval dialog may be what is covering this screen.
         val phase = model.state.value.phase
         if (PastPhotos.copying) return
-        if (Settings.load(requireContext()).useFtp && phase != RemotePhase.OFF && phase != RemotePhase.JOINING_WIFI) {
+        val temporary = Settings.load(requireContext()).useFtp || BridgeState.state.value.onlyPast
+        if (temporary && phase != RemotePhase.OFF && phase != RemotePhase.JOINING_WIFI) {
             BridgeService.stop(requireContext())
         }
     }

@@ -43,6 +43,8 @@ If the camera and phone are both on another network, such as home Wi-Fi with the
 **Past photos**, on the home screen, copies photos that were already on the camera, from the last minutes, hours or days. It
 skips the ones this app has saved before, videos, and RAW files that have a JPEG. The time goes by the camera's clock.
 
+If **Receive photos** is off it stays off: the app connects for this only, and disconnects afterwards.
+
 It uses the same connection as remote control, also if you receive photos over FTP: with FTP only the camera can send photos.
 
 ## Location

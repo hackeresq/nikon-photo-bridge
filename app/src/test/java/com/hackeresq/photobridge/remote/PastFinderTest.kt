@@ -63,6 +63,14 @@ class PastFinderTest {
         )
     }
 
+    /** Seen on a Z5II: the same photo on both cards, a moment apart. */
+    @Test
+    fun copiesAPhotoOnBothCardsOnce() {
+        val first = photo("DSC_1554.JPG", 5)
+        val again = first.copy(handle = 2, takenAt = first.takenAt + 1_000)
+        assertEquals(listOf(first), PastFinder.toCopy(listOf(again, first)))
+    }
+
     private fun photo(name: String, minute: Int) = CameraPhoto("", name, takenAt = minute * MINUTE)
 
     private companion object {
