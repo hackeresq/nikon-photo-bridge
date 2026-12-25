@@ -41,20 +41,22 @@ class WifiStarter(private val context: Context) {
      * [onNetwork] gets the network just before the camera turns it on. The camera also gets the phone's
      * location if that is shared, as Bluetooth ends once the Wi-Fi is on.
      */
-    suspend fun ask(stillNeeded: () -> Boolean, onNetwork: (CameraNetwork) -> Unit): Boolean = coroutineScope {
+    suspend fun ask(
+        patient: Boolean, stillNeeded: () -> Boolean, onNetwork: (CameraNetwork) -> Unit,
+    ): Boolean = coroutineScope {
         // Looked up while searching for the camera, so that it hardly takes extra time.
         val location = async {
             if (Settings.load(context).shareLocation) PhoneLocation(context).recent(SEARCH_MS) else null
         }
         try {
-            ask(location, stillNeeded, onNetwork)
+            ask(location, patient, stillNeeded, onNetwork)
         } finally {
             location.cancel()
         }
     }
 
     private suspend fun ask(
-        location: Deferred<Fix?>, stillNeeded: () -> Boolean, onNetwork: (CameraNetwork) -> Unit,
+        location: Deferred<Fix?>, patient: Boolean, stillNeeded: () -> Boolean, onNetwork: (CameraNetwork) -> Unit,
     ): Boolean {
         val log = LocationShareService::log
         try {
@@ -71,7 +73,7 @@ class WifiStarter(private val context: Context) {
             try {
                 if (Settings.load(context).setClock) connection.setClock()
                 connection.shareBeforeWifi(context, withTimeoutOrNull(LOCATION_MS) { location.await() })
-                connection.turnOnWifi {
+                connection.turnOnWifi(patient) {
                     Settings.rememberBluetoothNetwork(context, it)
                     onNetwork(it)
                 }
@@ -93,12 +95,15 @@ class WifiStarter(private val context: Context) {
         /**
          * Runs [ask] now, and then again whenever the camera's Wi-Fi is not there while the app is open.
          * A camera that was switched off and on leaves its Wi-Fi off until it is asked. [ask] returns
-         * whether the camera was reached, which gives it some time to start its Wi-Fi.
+         * whether the camera was reached, which gives it some time to start its Wi-Fi. It is told
+         * whether that did not work the last time.
          */
-        suspend fun keepAsking(joined: Flow<Boolean>, appIsOpen: () -> Boolean, ask: suspend () -> Boolean) {
+        suspend fun keepAsking(joined: Flow<Boolean>, appIsOpen: () -> Boolean, ask: suspend (failed: Boolean) -> Boolean) {
+            var failed = false
             while (true) {
-                val wait = if (ask()) START_MS else RETRY_MS
-                withTimeoutOrNull(wait) { joined.first { it } }
+                val asked = ask(failed)
+                val worked = withTimeoutOrNull(if (asked) START_MS else RETRY_MS) { joined.first { it } }
+                failed = asked && worked == null
                 joined.first { !it }
                 while (!appIsOpen()) delay(1_000)
             }

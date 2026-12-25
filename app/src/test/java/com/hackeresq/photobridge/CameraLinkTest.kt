@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -177,7 +178,7 @@ class CameraLinkTest {
             idle(Duration.ofSeconds(1))
             network.networkCallbacks.single().let { if (it !== asked.last()) asked += it }
         }
-        assertEquals("then leaves it to Android", 4, asked.size)
+        assertEquals("then leaves it to Android", 6, asked.size)
         link.expect("Z5_2_1234")
         idle()
         val expected = network.networkCallbacks.single()
@@ -190,8 +191,9 @@ class CameraLinkTest {
         val joined = MutableStateFlow(false)
         var open = true
         var asked = 0
+        var lastFailed = false
         val asking = CoroutineScope(Dispatchers.Main).launch {
-            WifiStarter.keepAsking(joined, { open }) { asked++; true }
+            WifiStarter.keepAsking(joined, { open }) { failed -> asked++; lastFailed = failed; true }
         }
         try {
             idle()
@@ -202,6 +204,7 @@ class CameraLinkTest {
             joined.value = false
             idle()
             assertEquals("the camera went away", 2, asked)
+            assertFalse(lastFailed)
             idle(Duration.ofSeconds(20))
             assertEquals("gives it time to start", 2, asked)
             open = false
@@ -210,6 +213,7 @@ class CameraLinkTest {
             open = true
             idle(Duration.ofSeconds(2))
             assertEquals("the app was opened", 3, asked)
+            assertTrue("the Wi-Fi did not come up", lastFailed)
         } finally {
             asking.cancel()
         }

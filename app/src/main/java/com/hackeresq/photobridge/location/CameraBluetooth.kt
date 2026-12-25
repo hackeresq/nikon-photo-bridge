@@ -336,11 +336,15 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
             ?: throw CameraRefused("This camera does not offer what the app needs over Bluetooth.")
 
     private suspend fun prepare() {
-        finished(CONNECT, 20_000) ?: throw IOException("The camera did not answer")
+        // All of this normally takes about two seconds. A camera that is just starting can leave an attempt
+        // hanging, and then a new one is quicker than waiting.
+        finished(CONNECT, 8_000) ?: throw IOException("The camera did not answer (connecting)")
         gatt.requestMtu(517)
-        finished(MTU)
+        if (finished(MTU, 3_000) == null) log("No answer about the message size")
         gatt.discoverServices()
-        if (finished(SERVICES) != BluetoothGatt.GATT_SUCCESS) throw IOException("The camera did not answer")
+        if (finished(SERVICES, 6_000) != BluetoothGatt.GATT_SUCCESS) {
+            throw IOException("The camera did not answer (services)")
+        }
         subscribe(PAIR, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)
         subscribe(STATUS, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
     }
@@ -428,9 +432,10 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
     /**
      * Asks the camera to turn on the Wi-Fi that remote control uses. As in tagalong, which does this
      * with a D780, it first listens to the camera's reports and reads the Wi-Fi details, which go to
-     * [onNetwork].
+     * [onNetwork]. The camera seems to start its Wi-Fi only once Bluetooth has ended, so this stays
+     * connected for just a moment, or longer if [patient].
      */
-    suspend fun turnOnWifi(onNetwork: (CameraNetwork) -> Unit) {
+    suspend fun turnOnWifi(patient: Boolean = false, onNetwork: (CameraNetwork) -> Unit) {
         reportsWanted = true
         for ((channel, confirmed) in REPORTS) {
             val kind = if (confirmed) {
@@ -451,7 +456,7 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         // From here on the camera may hang up at any time to start its Wi-Fi.
         try {
             log("Connection state: ${read(CONNECTION)?.hex()}")
-            log(if (endsWithin(WIFI_START_MS)) "The camera hung up" else "Still connected over Bluetooth")
+            log(if (endsWithin(if (patient) PATIENT_MS else HANG_UP_MS)) "The camera hung up" else "Still connected over Bluetooth")
         } catch (e: IOException) {
             log("The camera hung up")
         }
@@ -476,7 +481,8 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         private const val READ = "read"
         // A little under the time between two automatic locations.
         private const val BATTERY_INTERVAL_MS = 4 * 60_000L
-        private const val WIFI_START_MS = 10_000L
+        const val HANG_UP_MS = 2_000L
+        private const val PATIENT_MS = 10_000L
         private const val CONFIRM_MS = 300L
         private const val SERVICES = "services"
 

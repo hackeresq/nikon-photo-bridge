@@ -294,7 +294,7 @@ class CameraLink(
     private companion object {
         const val FIRST_RETRY_MS = 500L
         const val MAX_RETRY_MS = 5_000L
-        val QUICK_SEARCHES_MS = listOf(5_000L, 8_000L, 12_000L)
+        val QUICK_SEARCHES_MS = listOf(5_000L, 5_000L, 5_000L, 8_000L, 12_000L)
         const val EXPECT_MS = 45_000L
         const val KNOWN_NETWORK_MS = 15_000L
         const val NEW_NETWORK_MS = 45_000L

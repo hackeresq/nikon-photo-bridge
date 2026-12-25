@@ -18,6 +18,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.hackeresq.photobridge.ftp.FtpReceiver
+import com.hackeresq.photobridge.location.CameraConnection
 import com.hackeresq.photobridge.location.ExifLocation
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.location.LocationTracker
@@ -211,8 +212,8 @@ class BridgeService : Service() {
                 val answered = CompletableDeferred<Unit>()
                 launch {
                     var first = true
-                    WifiStarter.keepAsking(BridgeState.state.map { it.wifi == WifiStatus.CONNECTED }, ::appIsOpen) {
-                        turnOnCameraWifi(newLink, wasSharing && first, first) { answered.complete(Unit) }.also {
+                    WifiStarter.keepAsking(BridgeState.state.map { it.wifi == WifiStatus.CONNECTED }, ::appIsOpen) { failed ->
+                        turnOnCameraWifi(newLink, wasSharing && first, first, failed) { answered.complete(Unit) }.also {
                             first = false
                             answered.complete(Unit)
                         }
@@ -231,11 +232,13 @@ class BridgeService : Service() {
 
     /** Returns whether the camera was asked. */
     private suspend fun turnOnCameraWifi(
-        link: CameraLink, wasSharing: Boolean, first: Boolean, onAnswer: () -> Unit,
+        link: CameraLink, wasSharing: Boolean, first: Boolean, patient: Boolean, onAnswer: () -> Unit,
     ): Boolean {
         val joined = { BridgeState.state.value.wifi == WifiStatus.CONNECTED }
         CameraControl.setPhase(RemotePhase.JOINING_WIFI) { getString(R.string.wifi_asking) }
+        var asking: CameraNetwork? = null
         val expect = { network: CameraNetwork ->
+            asking = network
             if (!joined()) link.expect(network.ssid)
             onAnswer()
         }
@@ -246,8 +249,11 @@ class BridgeService : Service() {
             null
         }
         handedOver?.let(expect)
-        val asked = handedOver != null || WifiStarter(this).ask(stillNeeded = { !joined() }, onNetwork = expect)
+        val asked = handedOver != null || WifiStarter(this).ask(patient, stillNeeded = { !joined() }, onNetwork = expect)
         if (asked) BridgeState.log("Asked the camera to turn on its Wi-Fi")
+        // The network appears after Bluetooth has ended, so that is the time to look for it most often.
+        if (handedOver != null) delay(CameraConnection.HANG_UP_MS)
+        if (asked) asking?.let(expect)
         if (joined() || CameraControl.state.value.phase != RemotePhase.JOINING_WIFI) return asked
         val problem = if (asked) null else getString(R.string.wifi_not_asked)
         if (first) problem?.let(BridgeState::log)
