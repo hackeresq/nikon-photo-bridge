@@ -532,6 +532,16 @@ JNIEXPORT jintArray FN(nativeListFiles) (JNIEnv *env, jobject self)
 	return result;
 }
 
+/* How many files and folders are on the camera's cards, or -1 if it does not say. */
+JNIEXPORT jint FN(nativeCountFiles) (JNIEnv *env, jobject self)
+{
+	uint32_t count = 0;
+
+	if (!camera || photobridge_count_files (camera, context, &count) < GP_OK || count > INT32_MAX)
+		return -1;
+	return (jint)count;
+}
+
 JNIEXPORT jstring FN(nativeFileName) (JNIEnv *env, jobject self, jint handle)
 {
 	char name[256] = "";

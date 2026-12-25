@@ -5,6 +5,8 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import com.hackeresq.photobridge.BluetoothStep
+import com.hackeresq.photobridge.BridgeState
 import com.hackeresq.photobridge.CameraNetwork
 import com.hackeresq.photobridge.Settings
 import kotlinx.coroutines.Deferred
@@ -70,6 +72,7 @@ class WifiStarter(private val context: Context) {
             if (camera == null) log("Camera not found")
             if (camera == null || !stillNeeded()) return false
             val connection = CameraConnection.openAs(context, camera.device, identity, log)
+            BridgeState.update { if (it.bluetooth == null) it else it.copy(bluetooth = BluetoothStep.CONNECTED) }
             try {
                 if (Settings.load(context).setClock) connection.setClock()
                 connection.shareBeforeWifi(context, withTimeoutOrNull(LOCATION_MS) { location.await() })

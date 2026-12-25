@@ -234,6 +234,17 @@ class BridgeService : Service() {
     private suspend fun turnOnCameraWifi(
         link: CameraLink, wasSharing: Boolean, first: Boolean, patient: Boolean, onAnswer: () -> Unit,
     ): Boolean {
+        BridgeState.update { it.copy(bluetooth = if (wasSharing) BluetoothStep.CONNECTED else BluetoothStep.LOOKING) }
+        try {
+            return askForCameraWifi(link, wasSharing, first, patient, onAnswer)
+        } finally {
+            BridgeState.update { it.copy(bluetooth = null) }
+        }
+    }
+
+    private suspend fun askForCameraWifi(
+        link: CameraLink, wasSharing: Boolean, first: Boolean, patient: Boolean, onAnswer: () -> Unit,
+    ): Boolean {
         val joined = { BridgeState.state.value.wifi == WifiStatus.CONNECTED }
         CameraControl.setPhase(RemotePhase.JOINING_WIFI) { getString(R.string.wifi_asking) }
         var asking: CameraNetwork? = null
@@ -285,19 +296,33 @@ class BridgeService : Service() {
         camera = scope.launch {
             previous?.join()
             var wait = FIRST_RECONNECT_MS
+            var failed = 0
             while (true) {
                 CameraControl.begin(RemotePhase.CONNECTING)
                 CameraControl.update { it.copy(message = BridgeState.state.value.cameraProblem) }
                 try {
                     CameraSession(this@BridgeService, address, network, newPhotos, catchUp, cameraEvents).run()
                 } catch (e: GPhotoException) {
-                    if (BridgeState.state.value.cameraConnected) wait = FIRST_RECONNECT_MS
+                    if (BridgeState.state.value.cameraConnected) {
+                        wait = FIRST_RECONNECT_MS
+                        failed = 0
+                    } else {
+                        failed++
+                    }
                     BridgeState.log(e.message ?: "The connection to the camera failed")
                     BridgeState.update { it.copy(cameraProblem = e.message) }
                     CameraControl.setPhase(RemotePhase.CONNECTING) { e.message }
                 } finally {
                     releaseWakeLock()
                     BridgeState.update { it.copy(cameraConnected = false, uploading = null) }
+                }
+                val joined = link
+                if (failed >= MAX_FAILED && joined != null && WifiStarter(this@BridgeService).possible) {
+                    // Its Wi-Fi is still there but of no use, so ask for it again over Bluetooth.
+                    BridgeState.log("Starting over with the camera's Wi-Fi")
+                    joined.rejoin()
+                    scope.launch { dropCamera(RemotePhase.JOINING_WIFI) }
+                    return@launch
                 }
                 delay(wait)
                 wait = (wait * 2).coerceAtMost(MAX_RECONNECT_MS)
@@ -378,6 +403,7 @@ class BridgeService : Service() {
                 uploading = null,
                 serverError = null,
                 cameraProblem = null,
+                bluetooth = null,
             )
         }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -551,6 +577,7 @@ class BridgeService : Service() {
         private const val ASK_FIRST_MS = 12_000L
         private const val HAND_OVER_MS = 10_000L
         private const val FIRST_RECONNECT_MS = 2_000L
+        private const val MAX_FAILED = 3
         private const val MAX_RECONNECT_MS = 30_000L
         private const val REST_AFTER_MS = 15 * 60_000L
         private const val TRANSFER_WAKE_MS = 120_000L

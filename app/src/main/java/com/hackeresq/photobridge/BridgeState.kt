@@ -10,6 +10,8 @@ import java.time.format.DateTimeFormatter
 
 enum class WifiStatus { OFF, MANUAL, SEARCHING, RESTING, CONNECTED }
 
+enum class BluetoothStep { LOOKING, CONNECTED }
+
 data class UiState(
     val running: Boolean = false,
     /** The app fetches photos over the camera's smart device connection, instead of FTP. */
@@ -17,6 +19,8 @@ data class UiState(
     /** Why the app could not connect to the camera directly. It keeps trying. */
     val cameraProblem: String? = null,
     val wifi: WifiStatus = WifiStatus.OFF,
+    /** Set while the camera is asked over Bluetooth to turn on its Wi-Fi. */
+    val bluetooth: BluetoothStep? = null,
     val phoneIp: String? = null,
     val ftpPort: Int = 0,
     val ftpUser: String = "",

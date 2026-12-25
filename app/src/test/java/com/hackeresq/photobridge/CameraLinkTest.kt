@@ -181,7 +181,7 @@ class CameraLinkTest {
             idle(Duration.ofSeconds(1))
             network.networkCallbacks.single().let { if (it !== asked.last()) asked += it }
         }
-        assertEquals("then leaves it to Android", 6, asked.size)
+        assertEquals("then leaves it to Android", 9, asked.size)
         link.expect("Z5_2_1234")
         idle()
         val expected = network.networkCallbacks.single()

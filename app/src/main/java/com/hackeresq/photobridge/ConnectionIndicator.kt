@@ -29,7 +29,9 @@ data class CameraLinkStatus(val kind: Kind, val active: Boolean, val battery: In
     companion object {
         fun of(bridge: UiState, share: ShareState, battery: Int?): CameraLinkStatus {
             val sharing = share.phase != SharePhase.OFF && !share.pairOnly
+            val asking = bridge.bluetooth.takeIf { bridge.running && bridge.wifi != WifiStatus.CONNECTED }
             val kind = when {
+                asking != null -> Kind.BLUETOOTH
                 bridge.running -> Kind.WIFI
                 sharing -> Kind.BLUETOOTH
                 else -> Kind.NONE
@@ -37,7 +39,7 @@ data class CameraLinkStatus(val kind: Kind, val active: Boolean, val battery: In
             val active = when (kind) {
                 // With FTP the camera only logs in to send photos, and does not tell its battery level.
                 Kind.WIFI -> bridge.cameraConnected || (!bridge.direct && bridge.wifi == WifiStatus.CONNECTED)
-                Kind.BLUETOOTH -> share.connected
+                Kind.BLUETOOTH -> if (asking != null) asking == BluetoothStep.CONNECTED else share.connected
                 Kind.NONE -> false
             }
             val known = active && (kind == Kind.BLUETOOTH || bridge.direct)

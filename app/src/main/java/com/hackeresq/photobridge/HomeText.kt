@@ -14,6 +14,7 @@ object HomeText {
             state.cameraConnected -> return count ?: "Ready. Shoot as usual."
             state.wifi == WifiStatus.CONNECTED && !state.direct -> "Connected via Wi-Fi (FTP)"
             state.wifi != WifiStatus.RESTING && !state.direct -> "Attempting to connect via Wi-Fi (FTP)"
+            state.wifi != WifiStatus.CONNECTED && state.bluetooth != null -> "Asking the camera to turn on its Wi-Fi"
             state.wifi == WifiStatus.SEARCHING -> "Looking for the camera's Wi-Fi"
             state.wifi == WifiStatus.RESTING -> "Camera away, checking now and then"
             state.cameraProblem != null -> "${state.cameraProblem.removeSuffix(".")}. Trying again."

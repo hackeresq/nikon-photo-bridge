@@ -45,6 +45,12 @@ photobridge_list_files (Camera *camera, GPContext *context, uint32_t **handles, 
 }
 
 int
+photobridge_count_files (Camera *camera, GPContext *context, uint32_t *count)
+{
+	return translate_ptp_result (ptp_getnumobjects (prepare (camera, context), 0xffffffff, 0, 0, count));
+}
+
+int
 photobridge_file_name (Camera *camera, GPContext *context, uint32_t handle, char *name, size_t name_size)
 {
 	PTPObjectInfo info = { 0 };

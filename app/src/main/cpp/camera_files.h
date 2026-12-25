@@ -14,6 +14,9 @@ void photobridge_mark_unused_socket (Camera *camera);
  * can also mean that the camera did not answer. */
 int photobridge_list_files (Camera *camera, GPContext *context, uint32_t **handles, uint32_t *count);
 
+/* Counts everything on the camera's cards. */
+int photobridge_count_files (Camera *camera, GPContext *context, uint32_t *count);
+
 /* Gives the name of one file, or an empty name for a folder. */
 int photobridge_file_name (Camera *camera, GPContext *context, uint32_t handle, char *name, size_t name_size);
 

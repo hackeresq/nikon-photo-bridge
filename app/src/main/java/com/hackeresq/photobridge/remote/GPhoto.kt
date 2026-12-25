@@ -8,9 +8,11 @@ class GPhotoException(message: String, val code: Int) : IOException(message) {
     /** The network failed, as opposed to the camera answering with a refusal. */
     val isNetworkError: Boolean get() = code == IO || code == TIMEOUT
 
-    private companion object {
-        const val IO = -7
-        const val TIMEOUT = -10
+    companion object {
+        /** Any refusal by the camera without a code of its own. */
+        const val REFUSED = -1
+        private const val IO = -7
+        private const val TIMEOUT = -10
     }
 }
 
@@ -74,6 +76,9 @@ object GPhoto {
     /** The camera's numbers for everything on its cards. Also empty if the camera did not answer. */
     fun listFiles(): IntArray = nativeListFiles()
 
+    /** How many files and folders are on the camera, or null if it does not say. */
+    fun countFiles(): Int? = nativeCountFiles().takeIf { it >= 0 }
+
     /** Returns null for a folder. */
     fun photo(handle: Int): CameraPhoto? =
         nativeFileName(handle).takeIf { it.isNotEmpty() }?.let { CameraPhoto("", it, handle) }
@@ -98,6 +103,7 @@ object GPhoto {
     private external fun nativeChangeSetting(name: String, value: String)
     private external fun nativeNextPhoto(): Array<String>?
     private external fun nativeListFiles(): IntArray
+    private external fun nativeCountFiles(): Int
     private external fun nativeFileName(handle: Int): String
     private external fun nativeDownloadFile(handle: Int, target: String)
     private external fun nativeDownload(folder: String, name: String, target: String)

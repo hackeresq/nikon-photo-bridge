@@ -41,6 +41,8 @@ class CameraSession(
     /** Whether the phone has taken over the camera, which disables the camera's own buttons. */
     private var inControl = false
     private var batteryChecked: Long? = null
+    private val silence = SilenceCheck()
+    private var filesCounted = 0L
     private var exposureRead = 0L
     private var nextExposure = 0
 
@@ -124,13 +126,31 @@ class CameraSession(
             try {
                 val more = copyNewPhotos()
                 failures = 0
+                if (silence.answered(newPhoto = more)) throw stale("The camera was off for a moment")
+                checkForMissedPhotos()
                 if (!more) pauseWatching()
+            } catch (e: StaleConnection) {
+                throw e.reason
             } catch (e: GPhotoException) {
+                if (e.code == GPhotoException.REFUSED) silence.refused()
                 if (++failures >= allowedFailures(e)) throw e
                 delay(100)
             }
         }
     }
+
+    private fun checkForMissedPhotos() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - filesCounted < COUNT_INTERVAL_MS) return
+        filesCounted = now
+        val count = GPhoto.countFiles() ?: return
+        if (silence.missedSome(count)) throw stale("The camera did not report a new photo")
+    }
+
+    /** Ends this session. The next one copies the photos that were missed. */
+    private class StaleConnection(val reason: GPhotoException) : Exception(reason)
+
+    private fun stale(why: String) = StaleConnection(GPhotoException("$why, connecting again", GPhotoException.REFUSED))
 
     private fun checkBattery() {
         val now = SystemClock.elapsedRealtime()
@@ -224,6 +244,7 @@ class CameraSession(
         val focusProblem = if (control.focusFirst) focusBeforePhoto() else null
         try {
             val shot = GPhoto.capture()
+            silence.tookPhoto()
             val copied = CameraPhoto.toCopy(shot).filter(::copy)
             if (copied.isNotEmpty()) {
                 shot.forEach(newPhotos::copied)
@@ -269,6 +290,7 @@ class CameraSession(
         const val MAX_FAILURES = 10
         const val MAX_NETWORK_FAILURES = 2
         const val CHECK_INTERVAL_MS = 1_000L
+        const val COUNT_INTERVAL_MS = 10_000L
         const val EXPOSURE_INTERVAL_MS = 700L
         const val BUTTON_INTERVAL_MS = 50L
         const val BATTERY_INTERVAL_MS = 2 * 60_000L

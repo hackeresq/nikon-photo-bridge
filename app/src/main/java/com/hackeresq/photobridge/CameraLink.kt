@@ -111,6 +111,16 @@ class CameraLink(
         }
     }
 
+    /** Leaves the camera's network and looks for it again. */
+    fun rejoin() {
+        handler.post {
+            if (stopped) return@post
+            handler.removeCallbacksAndMessages(null)
+            searchFully()
+            request()
+        }
+    }
+
     /** The camera is about to start the network [ssid], so look for only that one for a while. */
     fun expect(ssid: String) {
         handler.post {
@@ -326,7 +336,7 @@ class CameraLink(
     private companion object {
         const val FIRST_RETRY_MS = 500L
         const val MAX_RETRY_MS = 5_000L
-        val QUICK_SEARCHES_MS = listOf(5_000L, 5_000L, 5_000L, 8_000L, 12_000L)
+        val QUICK_SEARCHES_MS = List(7) { 5_000L } + 12_000L
         const val SEEN_CHECK_MS = 1_000L
         const val CONNECT_MS = 10_000L
         const val EXPECT_MS = 45_000L
