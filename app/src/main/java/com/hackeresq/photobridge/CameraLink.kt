@@ -13,6 +13,7 @@ import android.net.MacAddress
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.ScanResult
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
@@ -282,10 +283,10 @@ class CameraLink(
     }
 
     /** The frequency of the network if Android has seen it after [since], or null. Does not start a search itself. */
+    @Suppress("DEPRECATION")
     private fun nearbyFrequency(ssid: String, since: Long): Int? = try {
-        @Suppress("DEPRECATION")
-        context.getSystemService(WifiManager::class.java).scanResults
-            .firstOrNull { it.SSID == ssid && it.timestamp / 1_000 >= since }?.frequency
+        val nearby: List<ScanResult>? = context.getSystemService(WifiManager::class.java).scanResults
+        nearby.orEmpty().firstOrNull { it.SSID == ssid && it.timestamp / 1_000 >= since }?.frequency
     } catch (e: SecurityException) {
         null
     }
