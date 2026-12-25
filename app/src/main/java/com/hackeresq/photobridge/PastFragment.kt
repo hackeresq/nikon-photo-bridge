@@ -158,10 +158,11 @@ class PastFragment : Fragment(R.layout.fragment_past) {
         shortcuts().forEach { (button, shortcut) -> button.isChecked = shortcut == range }
         rendering = false
 
-        val start = range.start(ZonedDateTime.now()).toInstant().toEpochMilli()
-        val recent = DateUtils.isToday(start)
+        val now = ZonedDateTime.now()
+        val start = range.start(now)
+        val recent = start.toLocalDate() == now.toLocalDate()
         val day = if (recent) 0 else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE
-        val time = DateUtils.formatDateTime(requireContext(), start, DateUtils.FORMAT_SHOW_TIME or day)
+        val time = DateUtils.formatDateTime(requireContext(), start.toInstant().toEpochMilli(), DateUtils.FORMAT_SHOW_TIME or day)
         since.text = if (recent) "Since $time today" else "Since $time"
     }
 

@@ -215,7 +215,9 @@
                         android:visibility="gone"
                         app:indicatorColor="@color/accent"
                         app:trackColor="@color/raised"
+                        app:indicatorTrackGapSize="0dp"
                         app:trackCornerRadius="4dp"
+                        app:trackStopIndicatorSize="0dp"
                         app:trackThickness="8dp" />
 
                     <TextView
