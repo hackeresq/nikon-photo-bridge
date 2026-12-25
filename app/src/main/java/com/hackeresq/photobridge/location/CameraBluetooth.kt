@@ -24,12 +24,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.hackeresq.photobridge.CameraBattery
 import com.hackeresq.photobridge.CameraNetwork
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The camera turned something down, or pairing did not work out. Trying again needs the user. */
 class CameraRefused(message: String) : Exception(message)
@@ -287,13 +289,13 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
     override fun onCharacteristicRead(
         gatt: BluetoothGatt, source: BluetoothGattCharacteristic, value: ByteArray, status: Int,
     ) {
-        done.trySend(Done(READ, status, value))
+        done.trySend(Done(READ to source.uuid, status, value))
     }
 
     @Deprecated("Only called before Android 13")
     @Suppress("DEPRECATION")
     override fun onCharacteristicRead(gatt: BluetoothGatt, source: BluetoothGattCharacteristic, status: Int) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) done.trySend(Done(READ, status, source.value?.copyOf()))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) done.trySend(Done(READ to source.uuid, status, source.value?.copyOf()))
     }
 
     override fun onCharacteristicChanged(gatt: BluetoothGatt, source: BluetoothGattCharacteristic, value: ByteArray) {
@@ -321,10 +323,12 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
 
     private fun offers(uuid: UUID) = gatt.getService(SERVICE)?.getCharacteristic(uuid) != null
 
-    private suspend fun read(uuid: UUID): ByteArray? {
-        val source = gatt.getService(SERVICE)?.getCharacteristic(uuid) ?: return null
-        if (!gatt.readCharacteristic(source)) return null
-        return result(READ, 5_000)?.takeIf { it.status == BluetoothGatt.GATT_SUCCESS }?.bytes
+    // Android does one thing at a time per connection, and asking for Wi-Fi goes on after sharing is
+    // cancelled. So reads, writes and subscriptions are always finished once they have begun.
+    private suspend fun read(uuid: UUID): ByteArray? = withContext(NonCancellable) {
+        val source = gatt.getService(SERVICE)?.getCharacteristic(uuid)
+        if (source == null || !gatt.readCharacteristic(source)) return@withContext null
+        result(READ to uuid, 5_000)?.takeIf { it.status == BluetoothGatt.GATT_SUCCESS }?.bytes
     }
 
     private fun target(uuid: UUID): BluetoothGattCharacteristic =
@@ -341,7 +345,7 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         subscribe(STATUS, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
     }
 
-    private suspend fun subscribe(uuid: UUID, kind: ByteArray) {
+    private suspend fun subscribe(uuid: UUID, kind: ByteArray) = withContext(NonCancellable) {
         val source = target(uuid)
         gatt.setCharacteristicNotification(source, true)
         val descriptor = source.getDescriptor(SUBSCRIPTION) ?: throw IOException("Unexpected answer from the camera")
@@ -358,7 +362,7 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
     }
 
     /** Returns the camera's answer, or null if there was none. */
-    private suspend fun write(uuid: UUID, bytes: ByteArray, timeoutMs: Long = 10_000): Int? {
+    private suspend fun write(uuid: UUID, bytes: ByteArray, timeoutMs: Long = 10_000): Int? = withContext(NonCancellable) {
         val target = target(uuid)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             gatt.writeCharacteristic(target, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
@@ -368,7 +372,7 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
             @Suppress("DEPRECATION")
             gatt.writeCharacteristic(target)
         }
-        return finished(uuid, timeoutMs)
+        finished(uuid, timeoutMs)
     }
 
     /** Introduces this phone. Needed on every connection before the camera accepts anything. */
@@ -384,8 +388,8 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
             ?: throw CameraRefused("The camera uses a pairing method this app does not know.")
         log("Answer sent (${write(PAIR, answer.encode())})")
         session = handshake to nextPairingMessage()
-        // Cameras confirm before or after the name is sent, and some not at all.
-        withTimeoutOrNull(3_000) { status.receive() }
+        // Cameras confirm before or after the name is sent, and some, like the Z5II, not at all.
+        withTimeoutOrNull(CONFIRM_MS) { status.receive() }
         log("Name sent (${write(NAME, phoneName.toByteArray(Charsets.US_ASCII).copyOf(32), timeoutMs = 3_000)})")
     }
 
@@ -406,10 +410,8 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
             log("This camera's clock cannot be set over Bluetooth")
             return
         }
-        log("Camera clock was: ${read(CLOCK)?.hex()}")
         val message = ClockMessage.encode(System.currentTimeMillis(), ZoneId.systemDefault())
         log("Camera clock set to: ${message.hex()} (${write(CLOCK, message, timeoutMs = 3_000)})")
-        log("Camera clock is now: ${read(CLOCK)?.hex()}")
     }
 
     /** Reads how full the camera's battery is, at most every few minutes. */
@@ -446,8 +448,13 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         log("Wi-Fi details: ${details?.size} bytes, ${if (network == null) "not understood" else "understood"}")
         network?.let(onNetwork)
         log("Camera Wi-Fi requested (${write(CONNECTION, byteArrayOf(1), timeoutMs = 3_000)})")
-        log("Connection state: ${read(CONNECTION)?.hex()}")
-        log(if (endsWithin(WIFI_START_MS)) "The camera hung up" else "Still connected over Bluetooth")
+        // From here on the camera may hang up at any time to start its Wi-Fi.
+        try {
+            log("Connection state: ${read(CONNECTION)?.hex()}")
+            log(if (endsWithin(WIFI_START_MS)) "The camera hung up" else "Still connected over Bluetooth")
+        } catch (e: IOException) {
+            log("The camera hung up")
+        }
     }
 
     /** Waits for [timeoutMs], or until the connection drops, and returns whether it did. */
@@ -470,6 +477,7 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
         // A little under the time between two automatic locations.
         private const val BATTERY_INTERVAL_MS = 4 * 60_000L
         private const val WIFI_START_MS = 10_000L
+        private const val CONFIRM_MS = 300L
         private const val SERVICES = "services"
 
         /** Connects and introduces this phone. */

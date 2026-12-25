@@ -7,22 +7,31 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.hackeresq.photobridge.CameraNetwork
 import com.hackeresq.photobridge.Settings
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 /**
  * Asks the paired camera over Bluetooth to turn on its Wi-Fi. Only meant for when the user starts
- * something: a camera that is asleep may answer as well, so asking over and over would drain it.
+ * something or has the app open: a camera that is asleep may answer as well, so asking over and over
+ * would drain it.
  */
 class WifiStarter(private val context: Context) {
     private val pairings = PairingStore(context)
 
-    /** False if the camera was never paired, or Bluetooth is off or not allowed. */
-    val possible: Boolean
-        get() = pairings.paired && ACCESS.all {
-            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-        } && context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
+    val possible: Boolean get() = obstacle == null
+
+    /** Why the camera cannot be asked, or null if it can. */
+    val obstacle: String?
+        get() = when {
+            !pairings.paired -> "the camera is not paired"
+            ACCESS.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED } ->
+                "Bluetooth or precise location is not allowed"
+            context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled != true -> "Bluetooth is off"
+            else -> null
+        }
 
     /**
      * Returns whether the camera was asked. [stillNeeded] is checked once the camera is found, and
@@ -61,9 +70,25 @@ class WifiStarter(private val context: Context) {
         return false
     }
 
-    private companion object {
-        const val SEARCH_MS = 20_000L
-        val ACCESS = listOf(
+    companion object {
+        /**
+         * Runs [ask] now, and then again whenever the camera's Wi-Fi is not there while the app is open.
+         * A camera that was switched off and on leaves its Wi-Fi off until it is asked. [ask] returns
+         * whether the camera was reached, which gives it some time to start its Wi-Fi.
+         */
+        suspend fun keepAsking(joined: Flow<Boolean>, appIsOpen: () -> Boolean, ask: suspend () -> Boolean) {
+            while (true) {
+                val wait = if (ask()) START_MS else RETRY_MS
+                withTimeoutOrNull(wait) { joined.first { it } }
+                joined.first { !it }
+                while (!appIsOpen()) delay(1_000)
+            }
+        }
+
+        private const val START_MS = 30_000L
+        private const val RETRY_MS = 3_000L
+        private const val SEARCH_MS = 20_000L
+        private val ACCESS = listOf(
             Manifest.permission.BLUETOOTH_SCAN,
             Manifest.permission.BLUETOOTH_CONNECT,
             Manifest.permission.ACCESS_FINE_LOCATION,

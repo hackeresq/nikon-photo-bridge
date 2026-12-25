@@ -20,6 +20,7 @@ import com.hackeresq.photobridge.CameraNetwork
 import com.hackeresq.photobridge.MainActivity
 import com.hackeresq.photobridge.R
 import com.hackeresq.photobridge.Settings
+import com.hackeresq.photobridge.appIsOpen
 import com.hackeresq.photobridge.UiState
 import com.hackeresq.photobridge.remote.CameraControl
 import com.hackeresq.photobridge.remote.RemotePhase
@@ -125,7 +126,7 @@ class LocationShareService : Service() {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
             )
         } catch (e: RuntimeException) {
-            update { ShareState(problem = "Android did not allow this to start: ${e.message}", pairOnly = pairOnly) }
+            update { ShareState(problem = "Android did not allow this to start: ${e.message}", pairOnly = pairOnly, log = it.log) }
             stopSelf()
             return
         }
@@ -134,7 +135,7 @@ class LocationShareService : Service() {
             stopSelf()
             return
         }
-        update { ShareState(phase = SharePhase.LOOKING, pairOnly = pairOnly, automatic = automatic) }
+        update { ShareState(phase = SharePhase.LOOKING, pairOnly = pairOnly, automatic = automatic, log = it.log) }
         updates?.cancel()
         updates = scope.launch {
             state.map { it.phase }.distinctUntilChanged().collect { phase ->
@@ -154,7 +155,7 @@ class LocationShareService : Service() {
                 CameraControl.state.first { it.phase == RemotePhase.OFF }
                 when {
                     pairOnly -> pair()
-                    automatic -> shareWhileConnected()
+                    automatic -> shareAutomatically()
                     else -> share()
                 }
             } catch (e: CameraRefused) {
@@ -196,6 +197,24 @@ class LocationShareService : Service() {
             update { it.copy(phase = SharePhase.LOOKING) }
             delay(RETRY_MS)
         }
+    }
+
+    /** With the app open this connects again after the camera was switched off and on. Otherwise it ends. */
+    private suspend fun shareAutomatically() {
+        var rejected = 0
+        do {
+            try {
+                shareWhileConnected()
+                rejected = 0
+            } catch (e: LocationRejected) {
+                if (++rejected == MAX_REJECTED) throw e
+                log(e.message.orEmpty())
+            } catch (e: IOException) {
+                log(e.message.orEmpty())
+            }
+            update { it.copy(phase = SharePhase.LOOKING) }
+            delay(RETRY_MS)
+        } while (appIsOpen())
     }
 
     /** Sends the location now and then until the camera ends the connection, or gives up if it is not there. */
@@ -303,7 +322,10 @@ class LocationShareService : Service() {
                         Settings.rememberBluetoothNetwork(this@LocationShareService, it)
                         _cameraNetworks.tryEmit(it)
                     }
-                }.onFailure { log("Camera Wi-Fi not turned on: ${it.message}") }
+                }.onFailure {
+                    log("Camera Wi-Fi not turned on: ${it.message}")
+                    _cameraNetworks.tryEmit(null)
+                }
             }
         }
         connection.close()
@@ -349,9 +371,9 @@ class LocationShareService : Service() {
         private val _state = MutableStateFlow(ShareState())
         val state: StateFlow<ShareState> = _state
 
-        /** Networks the camera turns on because sharing was stopped with that request. */
-        private val _cameraNetworks = MutableSharedFlow<CameraNetwork>(extraBufferCapacity = 1)
-        val cameraNetworks: SharedFlow<CameraNetwork> = _cameraNetworks
+        /** Networks the camera turns on because sharing was stopped with that request, or null if that failed. */
+        private val _cameraNetworks = MutableSharedFlow<CameraNetwork?>(extraBufferCapacity = 1)
+        val cameraNetworks: SharedFlow<CameraNetwork?> = _cameraNetworks
 
         internal fun update(change: (ShareState) -> ShareState) = _state.update(change)
 

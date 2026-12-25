@@ -58,6 +58,7 @@ class CameraLink(
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var stopped = true
     private var retryDelayMs = FIRST_RETRY_MS
+    private var quickSearches = 0
 
     // Main thread only. Times are elapsedRealtime, which keeps counting while the phone sleeps.
     /** Networks not found at their last known access point. */
@@ -134,6 +135,7 @@ class CameraLink(
     private fun searchFully() {
         resting = false
         retryDelayMs = FIRST_RETRY_MS
+        quickSearches = 0
         tried = 0
         searchUntil = restAfterMs?.let { SystemClock.elapsedRealtime() + it } ?: Long.MAX_VALUE
     }
@@ -159,13 +161,6 @@ class CameraLink(
         tried = 0
         searchUntil = SystemClock.elapsedRealtime() + forMs
         request()
-    }
-
-    /** Android's approval dialog is only acceptable while the user is in the app. */
-    private fun appIsOpen(): Boolean {
-        val info = ActivityManager.RunningAppProcessInfo()
-        ActivityManager.getMyMemoryState(info)
-        return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     private fun request() {
@@ -243,7 +238,15 @@ class CameraLink(
         if (!resting) listener.onSearching()
         try {
             connectivity.requestNetwork(request, cb)
-            if (options.size > 1) {
+            val quick = QUICK_SEARCHES_MS.getOrNull(quickSearches)
+            if (quick != null && accessPoint != null && !resting) {
+                // Android looks right away and then only every 10 seconds, which easily misses a camera that
+                // is just starting. Asking again makes it look again. The waits get longer, so that one that
+                // is found has the time to connect.
+                quickSearches++
+                waiting = cb
+                handler.postDelayed({ if (waiting === cb && callback === cb) request() }, quick)
+            } else if (options.size > 1) {
                 waiting = cb
                 // Android can wait for a network for good, so give up in time to try the next one. Leave
                 // more time when it has to ask the user first.
@@ -291,6 +294,7 @@ class CameraLink(
     private companion object {
         const val FIRST_RETRY_MS = 500L
         const val MAX_RETRY_MS = 5_000L
+        val QUICK_SEARCHES_MS = listOf(5_000L, 8_000L, 12_000L)
         const val EXPECT_MS = 45_000L
         const val KNOWN_NETWORK_MS = 15_000L
         const val NEW_NETWORK_MS = 45_000L
@@ -299,6 +303,13 @@ class CameraLink(
         const val ACTION_CHECK = "com.hackeresq.photobridge.CHECK_FOR_CAMERA"
         const val PLACEHOLDER_BSSID = "02:00:00:00:00:00"
     }
+}
+
+/** Android only allows its approval dialog while the user is in the app, which is also the time to be quick. */
+fun appIsOpen(): Boolean {
+    val info = ActivityManager.RunningAppProcessInfo()
+    ActivityManager.getMyMemoryState(info)
+    return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
 }
 
 /** The phone's own address on this network. */

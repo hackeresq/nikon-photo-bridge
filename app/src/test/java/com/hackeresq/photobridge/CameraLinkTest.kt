@@ -8,6 +8,11 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.os.Looper
+import com.hackeresq.photobridge.location.WifiStarter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -160,6 +165,54 @@ class CameraLinkTest {
         idle(Duration.ofSeconds(31))
         notFound()
         assertEquals("falls back in the end", "Z5_2_1234", link.currentNetwork)
+    }
+
+    @Test
+    fun looksMoreOftenAtFirst() {
+        Settings.save(context, Settings(ssid = "Z5_2_1234", wifiKey = "12345678", bssid = "aa:bb:cc:dd:ee:ff"))
+        link.start()
+        idle()
+        val asked = mutableListOf(network.networkCallbacks.single())
+        repeat(120) {
+            idle(Duration.ofSeconds(1))
+            network.networkCallbacks.single().let { if (it !== asked.last()) asked += it }
+        }
+        assertEquals("then leaves it to Android", 4, asked.size)
+        link.expect("Z5_2_1234")
+        idle()
+        val expected = network.networkCallbacks.single()
+        idle(Duration.ofSeconds(6))
+        assertTrue("again when the camera starts its Wi-Fi", network.networkCallbacks.single() !== expected)
+    }
+
+    @Test
+    fun asksForWifiAgainAfterThePowerWasOff() {
+        val joined = MutableStateFlow(false)
+        var open = true
+        var asked = 0
+        val asking = CoroutineScope(Dispatchers.Main).launch {
+            WifiStarter.keepAsking(joined, { open }) { asked++; true }
+        }
+        try {
+            idle()
+            assertEquals(1, asked)
+            joined.value = true
+            idle(Duration.ofMinutes(5))
+            assertEquals("not while connected", 1, asked)
+            joined.value = false
+            idle()
+            assertEquals("the camera went away", 2, asked)
+            idle(Duration.ofSeconds(20))
+            assertEquals("gives it time to start", 2, asked)
+            open = false
+            idle(Duration.ofMinutes(5))
+            assertEquals("leaves a sleeping camera alone", 2, asked)
+            open = true
+            idle(Duration.ofSeconds(2))
+            assertEquals("the app was opened", 3, asked)
+        } finally {
+            asking.cancel()
+        }
     }
 
     @Test

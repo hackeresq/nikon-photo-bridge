@@ -21,7 +21,6 @@ import com.hackeresq.photobridge.ftp.FtpReceiver
 import com.hackeresq.photobridge.location.ExifLocation
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.location.LocationTracker
-import com.hackeresq.photobridge.location.SharePhase
 import com.hackeresq.photobridge.location.WifiStarter
 import com.hackeresq.photobridge.remote.CameraControl
 import com.hackeresq.photobridge.remote.CameraSession
@@ -131,7 +130,7 @@ class BridgeService : Service() {
         val settings = Settings.load(this)
         // The camera keeps one connection at a time. If location was being shared, that connection is
         // used to ask for the camera's Wi-Fi.
-        val wasSharing = LocationShareService.state.value.phase == SharePhase.SHARING
+        val wasSharing = LocationShareService.state.value.let { it.connected && !it.pairOnly }
         LocationShareService.stop(this, turnOnWifi = direct)
         locationAllowed = false
         tracker = if (settings.tagLocation) LocationTracker(this) else null
@@ -206,11 +205,18 @@ class BridgeService : Service() {
                 restAfterMs = REST_AFTER_MS,
             )
             link = newLink
-            if (direct && WifiStarter(this@BridgeService).possible) {
+            val obstacle = WifiStarter(this@BridgeService).obstacle
+            if (direct && obstacle != null) BridgeState.log("Cannot turn on the camera's Wi-Fi: $obstacle")
+            if (direct && obstacle == null) {
                 val answered = CompletableDeferred<Unit>()
                 launch {
-                    turnOnCameraWifi(newLink, wasSharing) { answered.complete(Unit) }
-                    answered.complete(Unit)
+                    var first = true
+                    WifiStarter.keepAsking(BridgeState.state.map { it.wifi == WifiStatus.CONNECTED }, ::appIsOpen) {
+                        turnOnCameraWifi(newLink, wasSharing && first, first) { answered.complete(Unit) }.also {
+                            first = false
+                            answered.complete(Unit)
+                        }
+                    }
                 }
                 // Android asks the user about networks it does not know yet, so first find out which it will be.
                 if (settings.directNetworks().any { it.bssid == null }) {
@@ -223,7 +229,10 @@ class BridgeService : Service() {
         }
     }
 
-    private suspend fun turnOnCameraWifi(link: CameraLink, wasSharing: Boolean, onAnswer: () -> Unit) {
+    /** Returns whether the camera was asked. */
+    private suspend fun turnOnCameraWifi(
+        link: CameraLink, wasSharing: Boolean, first: Boolean, onAnswer: () -> Unit,
+    ): Boolean {
         val joined = { BridgeState.state.value.wifi == WifiStatus.CONNECTED }
         CameraControl.setPhase(RemotePhase.JOINING_WIFI) { getString(R.string.wifi_asking) }
         val expect = { network: CameraNetwork ->
@@ -239,10 +248,11 @@ class BridgeService : Service() {
         handedOver?.let(expect)
         val asked = handedOver != null || WifiStarter(this).ask(stillNeeded = { !joined() }, onNetwork = expect)
         if (asked) BridgeState.log("Asked the camera to turn on its Wi-Fi")
-        if (joined() || CameraControl.state.value.phase != RemotePhase.JOINING_WIFI) return
+        if (joined() || CameraControl.state.value.phase != RemotePhase.JOINING_WIFI) return asked
         val problem = if (asked) null else getString(R.string.wifi_not_asked)
-        problem?.let(BridgeState::log)
+        if (first) problem?.let(BridgeState::log)
         CameraControl.setPhase(RemotePhase.JOINING_WIFI) { problem }
+        return asked
     }
 
     private suspend fun observe(): Unit = coroutineScope {
