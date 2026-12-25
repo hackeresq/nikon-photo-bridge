@@ -1,7 +1,6 @@
 # Nikon Photo Bridge
 
-A small Android app that copies photos from a Nikon Z5II to the phone as they are taken,
-and controls the camera remotely. It replaces SnapBridge for both.
+A small Android app that copies photos from compatible Nikon cameras to a mobile phone as they are taken and enables remote control of the camera. It acts as a lightweight alternative to SnapBridge.
 
 ## How it works
 
@@ -11,11 +10,9 @@ and controls the camera remotely. It replaces SnapBridge for both.
 - For RAW + JPEG only the JPEG is copied. Videos stay on the card.
 - The app joins the camera's network as a local-only link, so the phone keeps its
   normal internet connection, and rejoins when the camera wakes from sleep. After 15
-  minutes without the camera it only checks when the screen turns on and about every ten
-  minutes, to save battery.
+  minutes without the camera it only checks when the screen turns on and about every ten minutes, to save battery.
 - Photos go to `DCIM/Nikon` (configurable in settings).
-- FTP is available as a backup, under **How photos get to this phone** in settings. The camera then sends
-  the photos itself, which needs an FTP profile on the camera.
+- FTP is available as a backup, under **How photos get to this phone** in settings. The camera then sends the photos itself, which needs an FTP profile on the camera.
 
 ## Install
 
@@ -24,16 +21,14 @@ the latest release and install it. It needs Android 12 or newer on a 64-bit ARM 
 
 ## Set up
 
-The app walks you through this the first time it opens. To do it by hand, open settings
-with the gear icon:
+The app walks you through this the first time it opens. To do it by hand, open settings with the gear icon:
 
 1. Tap **Choose from nearby networks** to pick the camera's Wi-Fi, or type its name,
    then enter its key (the camera shows both when its Wi-Fi connection is on). Android does not let apps read saved networks or their keys, and
    listing nearby ones needs precise location access.
 2. Go back, switch on **Receive photos** and approve the camera's network when Android asks.
 
-To use FTP instead, choose it in settings and enter a username, password and port. On the
-camera (**Network menu > Connect to FTP server**), the profile needs:
+To use FTP instead, choose it in settings and enter a username, password and port. On the camera (**Network menu > Connect to FTP server**), the profile needs:
 
 - Server type: FTP
 - Server address: the address shown in the app once it has joined the camera's network
@@ -41,19 +36,15 @@ camera (**Network menu > Connect to FTP server**), the profile needs:
 - Options > Auto upload: ON
 - Options > Upload RAW + JPEG as: JPEG only (recommended, keeps transfers fast)
 
-If the camera and phone are both on another network, such as home Wi-Fi with the
-camera in station mode, turn off **Join the camera's Wi-Fi automatically**. For the
-camera connection, also enter the camera's IP address.
+If the camera and phone are both on another network, such as home Wi-Fi with the camera in station mode, turn off **Join the camera's Wi-Fi automatically**. For the camera connection, also enter the camera's IP address.
 
 ## Location
 
 There are two ways to get a location into your photos:
 
-- **On the phone:** turn on **Add location to received photos** in settings. Received JPEGs
-  get the phone's location from the moment they were taken. The originals on the card do not change.
+- **On the phone:** turn on **Add location to received photos** in settings. Received JPEGs get the phone's location from the moment they were taken. The originals on the card do not change.
 - **In the camera:** **Share location** on the home screen sends the phone's location to the camera over
-  Bluetooth, so RAW files get it too. It is on by default once the camera is paired. The camera keeps one
-  connection at a time, so sharing pauses while photos are received. This works on a Z5II.
+  Bluetooth, so RAW files get it too. It is on by default once the camera is paired. The camera keeps one connection at a time, so sharing pauses while photos are received. This works on a Z5II.
 
 ## Remote control
 
