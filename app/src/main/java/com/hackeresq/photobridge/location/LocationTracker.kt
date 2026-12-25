@@ -31,6 +31,15 @@ class PhoneLocation(private val context: Context) {
 
     fun last(): Fix? = provider?.let(manager::getLastKnownLocation)?.toFix()
 
+    /** Where the phone was in the last two minutes, or else where it is now. Null if that is not known or allowed. */
+    suspend fun recent(timeoutMs: Long): Fix? = try {
+        lastRecent() ?: current(timeoutMs)
+    } catch (e: SecurityException) {
+        null
+    }
+
+    fun lastRecent(): Fix? = last()?.takeIf { System.currentTimeMillis() - it.time < RECENT_MS }
+
     /** An exact fix taken now, or null if there is none within [timeoutMs]. */
     suspend fun current(timeoutMs: Long): Fix? {
         val provider = provider ?: return null
@@ -54,6 +63,10 @@ class PhoneLocation(private val context: Context) {
     }
 
     fun unfollow(listener: LocationListener) = manager.removeUpdates(listener)
+
+    private companion object {
+        const val RECENT_MS = 2 * 60_000L
+    }
 }
 
 fun Location.toFix() = Fix(latitude, longitude, if (hasAltitude()) altitude else null, accuracy, time)

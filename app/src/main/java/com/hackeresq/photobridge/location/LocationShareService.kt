@@ -228,7 +228,7 @@ class LocationShareService : Service() {
         val connection = open(camera, pairings.identity)
         try {
             while (true) {
-                val fix = phone.last()?.takeIf { System.currentTimeMillis() - it.time < RECENT_MS }
+                val fix = phone.lastRecent()
                     ?: phone.current(FIX_TIMEOUT_MS)
                 if (fix != null) {
                     connection.send(fix.copy(time = System.currentTimeMillis()))
@@ -293,7 +293,7 @@ class LocationShareService : Service() {
         val listener = LocationListener { fixes.trySend(it.toFix()) }
         phone.follow(listener, SEND_INTERVAL_MS, precise = true)
         try {
-            var latest = phone.last()?.takeIf { System.currentTimeMillis() - it.time < RECENT_MS }
+            var latest = phone.lastRecent()
             while (true) {
                 val fix = latest
                 if (fix != null) {
@@ -318,6 +318,7 @@ class LocationShareService : Service() {
             update { it.copy(phase = SharePhase.OFF) }
             withContext(NonCancellable) {
                 runCatching {
+                    connection.shareBeforeWifi(this@LocationShareService, phone.lastRecent())
                     connection.turnOnWifi {
                         Settings.rememberBluetoothNetwork(this@LocationShareService, it)
                         _cameraNetworks.tryEmit(it)
@@ -362,7 +363,6 @@ class LocationShareService : Service() {
         private const val AUTOMATIC_INTERVAL_MS = 5 * 60_000L
         private const val AUTOMATIC_SEARCH_MS = 60_000L
         private const val FIX_TIMEOUT_MS = 20_000L
-        private const val RECENT_MS = 2 * 60_000L
         private const val RETRY_MS = 2_000L
         private const val MAX_REJECTED = 3
         private const val MAX_LOG_LINES = 40

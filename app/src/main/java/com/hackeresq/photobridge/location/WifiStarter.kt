@@ -7,6 +7,9 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.hackeresq.photobridge.CameraNetwork
 import com.hackeresq.photobridge.Settings
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -35,9 +38,24 @@ class WifiStarter(private val context: Context) {
 
     /**
      * Returns whether the camera was asked. [stillNeeded] is checked once the camera is found, and
-     * [onNetwork] gets the network just before the camera turns it on.
+     * [onNetwork] gets the network just before the camera turns it on. The camera also gets the phone's
+     * location if that is shared, as Bluetooth ends once the Wi-Fi is on.
      */
-    suspend fun ask(stillNeeded: () -> Boolean, onNetwork: (CameraNetwork) -> Unit): Boolean {
+    suspend fun ask(stillNeeded: () -> Boolean, onNetwork: (CameraNetwork) -> Unit): Boolean = coroutineScope {
+        // Looked up while searching for the camera, so that it hardly takes extra time.
+        val location = async {
+            if (Settings.load(context).shareLocation) PhoneLocation(context).recent(SEARCH_MS) else null
+        }
+        try {
+            ask(location, stillNeeded, onNetwork)
+        } finally {
+            location.cancel()
+        }
+    }
+
+    private suspend fun ask(
+        location: Deferred<Fix?>, stillNeeded: () -> Boolean, onNetwork: (CameraNetwork) -> Unit,
+    ): Boolean {
         val log = LocationShareService::log
         try {
             // The camera only shows up again once an earlier connection has ended.
@@ -52,6 +70,7 @@ class WifiStarter(private val context: Context) {
             val connection = CameraConnection.openAs(context, camera.device, identity, log)
             try {
                 if (Settings.load(context).setClock) connection.setClock()
+                connection.shareBeforeWifi(context, withTimeoutOrNull(LOCATION_MS) { location.await() })
                 connection.turnOnWifi {
                     Settings.rememberBluetoothNetwork(context, it)
                     onNetwork(it)
@@ -87,11 +106,28 @@ class WifiStarter(private val context: Context) {
 
         private const val START_MS = 30_000L
         private const val RETRY_MS = 3_000L
+        private const val LOCATION_MS = 2_000L
         private const val SEARCH_MS = 20_000L
         private val ACCESS = listOf(
             Manifest.permission.BLUETOOTH_SCAN,
             Manifest.permission.BLUETOOTH_CONNECT,
             Manifest.permission.ACCESS_FINE_LOCATION,
         )
+    }
+}
+
+/** Sends [fix] if location is shared. The camera confirms it, but a refusal does not get in the way of its Wi-Fi. */
+internal suspend fun CameraConnection.shareBeforeWifi(context: Context, fix: Fix?) {
+    if (!Settings.load(context).shareLocation) return
+    if (fix == null) {
+        LocationShareService.log("No location to send before turning on Wi-Fi")
+        return
+    }
+    try {
+        send(fix.copy(time = System.currentTimeMillis()))
+        LocationShareService.update { it.copy(lastSent = System.currentTimeMillis()) }
+        LocationShareService.log("The camera accepted the location")
+    } catch (e: LocationRejected) {
+        LocationShareService.log(e.message.orEmpty())
     }
 }
