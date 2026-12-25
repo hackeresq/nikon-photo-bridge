@@ -236,8 +236,10 @@ class SettingsActivity : AppCompatActivity() {
     private fun showLog() {
         fun part(title: Int, lines: List<String>) =
             getString(title) + "\n" + lines.asReversed().joinToString("\n").ifEmpty { getString(R.string.log_empty) }
+        val crashes = CrashLog.load(this)
         val log = part(R.string.receive_photos, BridgeState.state.value.log) + "\n\n" +
-            part(R.string.section_bluetooth, LocationShareService.state.value.log)
+            part(R.string.section_bluetooth, LocationShareService.state.value.log) +
+            if (crashes.isEmpty()) "" else "\n\n" + part(R.string.section_crashes, crashes)
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.section_log)
             .setMessage(log)

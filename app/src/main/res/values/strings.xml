@@ -177,5 +177,6 @@
     <string name="live_view_off_help">Use the camera\'s own buttons, or take a photo from here. New photos are copied to this phone, also after you leave this screen.</string>
     <string name="timer_seconds">%1$d s</string>
     <string name="copy">Copy</string>
+    <string name="section_crashes">Crashes</string>
     <string name="log_empty">Nothing yet</string>
 </resources>

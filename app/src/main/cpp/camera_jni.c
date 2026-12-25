@@ -148,6 +148,8 @@ set_up_camera (const char *address)
 	gp_setting_set ("ptp2", "capturetarget", "card");
 
 	ret = gp_camera_init (camera, context);
+	if (ret >= GP_OK)
+		photobridge_mark_unused_socket (camera);
 out:
 	if (ports)
 		gp_port_info_list_free (ports);

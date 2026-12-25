@@ -24,6 +24,13 @@ prepare (Camera *camera, GPContext *context)
 	return params;
 }
 
+void
+photobridge_mark_unused_socket (Camera *camera)
+{
+	if (camera->pl && camera->pl->params.jpgfd == 0)
+		camera->pl->params.jpgfd = -1;
+}
+
 int
 photobridge_list_files (Camera *camera, GPContext *context, uint32_t **handles, uint32_t *count)
 {
