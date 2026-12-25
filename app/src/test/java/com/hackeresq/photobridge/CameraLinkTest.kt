@@ -7,7 +7,10 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.wifi.ScanResult
+import android.net.wifi.WifiManager
 import android.os.Looper
+import android.os.SystemClock
 import com.hackeresq.photobridge.location.WifiStarter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -184,6 +187,25 @@ class CameraLinkTest {
         val expected = network.networkCallbacks.single()
         idle(Duration.ofSeconds(6))
         assertTrue("again when the camera starts its Wi-Fi", network.networkCallbacks.single() !== expected)
+    }
+
+    @Test
+    fun doesNotInterruptConnectingToANetworkThatIsThere() {
+        Settings.save(context, Settings(ssid = "Z5_2_1234", wifiKey = "12345678", bssid = "aa:bb:cc:dd:ee:ff"))
+        link.start()
+        idle()
+        val asked = network.networkCallbacks.single()
+        idle(Duration.ofSeconds(3))
+        @Suppress("DEPRECATION")
+        val nearby = ScanResult().apply {
+            SSID = "Z5_2_1234"
+            timestamp = SystemClock.elapsedRealtime() * 1_000
+        }
+        shadowOf(context.getSystemService(WifiManager::class.java)).setScanResults(listOf(nearby))
+        idle(Duration.ofSeconds(8))
+        assertTrue("has time to connect", network.networkCallbacks.single() === asked)
+        idle(Duration.ofSeconds(5))
+        assertTrue("but not for good", network.networkCallbacks.single() !== asked)
     }
 
     @Test

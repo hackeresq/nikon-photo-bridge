@@ -110,7 +110,7 @@ class WifiStarter(private val context: Context) {
         }
 
         private const val START_MS = 30_000L
-        private const val RETRY_MS = 3_000L
+        private const val RETRY_MS = 1_000L
         private const val LOCATION_MS = 2_000L
         private const val SEARCH_MS = 20_000L
         private val ACCESS = listOf(

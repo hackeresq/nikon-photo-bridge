@@ -336,9 +336,9 @@ class CameraConnection private constructor(private val log: (String) -> Unit) : 
             ?: throw CameraRefused("This camera does not offer what the app needs over Bluetooth.")
 
     private suspend fun prepare() {
-        // All of this normally takes about two seconds. A camera that is just starting can leave an attempt
+        // All of this normally takes one or two seconds. A camera that is just starting can leave an attempt
         // hanging, and then a new one is quicker than waiting.
-        finished(CONNECT, 8_000) ?: throw IOException("The camera did not answer (connecting)")
+        finished(CONNECT, 4_000) ?: throw IOException("The camera did not answer (connecting)")
         gatt.requestMtu(517)
         if (finished(MTU, 3_000) == null) log("No answer about the message size")
         gatt.discoverServices()

@@ -365,7 +365,7 @@ class LocationShareService : Service() {
         private const val FIX_TIMEOUT_MS = 20_000L
         private const val RETRY_MS = 2_000L
         private const val MAX_REJECTED = 3
-        private const val MAX_LOG_LINES = 40
+        private const val MAX_LOG_LINES = 80
         private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
 
         private val _state = MutableStateFlow(ShareState())

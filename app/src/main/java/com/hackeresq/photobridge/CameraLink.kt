@@ -14,6 +14,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import android.os.Handler
@@ -241,11 +242,11 @@ class CameraLink(
             val quick = QUICK_SEARCHES_MS.getOrNull(quickSearches)
             if (quick != null && accessPoint != null && !resting) {
                 // Android looks right away and then only every 10 seconds, which easily misses a camera that
-                // is just starting. Asking again makes it look again. The waits get longer, so that one that
-                // is found has the time to connect.
+                // is just starting. Asking again makes it look again. The waits get longer in case one that
+                // is found takes a while to connect.
                 quickSearches++
                 waiting = cb
-                handler.postDelayed({ if (waiting === cb && callback === cb) request() }, quick)
+                searchAgain(cb, target, SystemClock.elapsedRealtime(), quick)
             } else if (options.size > 1) {
                 waiting = cb
                 // Android can wait for a network for good, so give up in time to try the next one. Leave
@@ -257,6 +258,36 @@ class CameraLink(
             BridgeState.log("Could not request camera Wi-Fi: ${e.message}")
             scheduleRetry(cb, found = false)
         }
+    }
+
+    /** Asks again after [waitMs], or later once the network is there, as asking again would interrupt connecting. */
+    private fun searchAgain(from: ConnectivityManager.NetworkCallback, target: CameraNetwork, since: Long, waitMs: Long) {
+        var until = since + waitMs
+        var seen = false
+        val check = object : Runnable {
+            override fun run() {
+                if (waiting !== from || callback !== from) return
+                val now = SystemClock.elapsedRealtime()
+                val frequency = if (seen) null else nearbyFrequency(target.ssid, since)
+                if (frequency != null) {
+                    seen = true
+                    until = now + CONNECT_MS
+                    val channel = if (frequency == target.frequency) "the usual" else "another"
+                    BridgeState.log("The camera's Wi-Fi is on, on $channel channel")
+                }
+                if (now >= until) request() else handler.postDelayed(this, SEEN_CHECK_MS)
+            }
+        }
+        handler.postDelayed(check, SEEN_CHECK_MS)
+    }
+
+    /** The frequency of the network if Android has seen it after [since], or null. Does not start a search itself. */
+    private fun nearbyFrequency(ssid: String, since: Long): Int? = try {
+        @Suppress("DEPRECATION")
+        context.getSystemService(WifiManager::class.java).scanResults
+            .firstOrNull { it.SSID == ssid && it.timestamp / 1_000 >= since }?.frequency
+    } catch (e: SecurityException) {
+        null
     }
 
     /** Without a known access point Android would ask the user, which is best left until the app is open. */
@@ -295,6 +326,8 @@ class CameraLink(
         const val FIRST_RETRY_MS = 500L
         const val MAX_RETRY_MS = 5_000L
         val QUICK_SEARCHES_MS = listOf(5_000L, 5_000L, 5_000L, 8_000L, 12_000L)
+        const val SEEN_CHECK_MS = 1_000L
+        const val CONNECT_MS = 10_000L
         const val EXPECT_MS = 45_000L
         const val KNOWN_NETWORK_MS = 15_000L
         const val NEW_NETWORK_MS = 45_000L
