@@ -32,10 +32,23 @@ photobridge_mark_unused_socket (Camera *camera)
 }
 
 int
-photobridge_list_files (Camera *camera, GPContext *context, uint32_t **handles, uint32_t *count)
+photobridge_list_cards (Camera *camera, GPContext *context, uint32_t **cards, uint32_t *count)
+{
+	PTPStorageIDs found;
+	uint16_t ret = ptp_getstorageids (prepare (camera, context), &found);
+
+	if (ret != PTP_RC_OK)
+		return translate_ptp_result (ret);
+	*cards = found.val;
+	*count = found.len;
+	return GP_OK;
+}
+
+int
+photobridge_list_files (Camera *camera, GPContext *context, uint32_t card, uint32_t **handles, uint32_t *count)
 {
 	PTPObjectHandles found;
-	uint16_t ret = ptp_getobjecthandles (prepare (camera, context), 0xffffffff, 0, 0, &found);
+	uint16_t ret = ptp_getobjecthandles (prepare (camera, context), card, 0, 0, &found);
 
 	if (ret != PTP_RC_OK)
 		return translate_ptp_result (ret);
@@ -47,11 +60,12 @@ photobridge_list_files (Camera *camera, GPContext *context, uint32_t **handles, 
 int
 photobridge_count_files (Camera *camera, GPContext *context, uint32_t *count)
 {
-	return translate_ptp_result (ptp_getnumobjects (prepare (camera, context), 0xffffffff, 0, 0, count));
+	return translate_ptp_result (ptp_getnumobjects (prepare (camera, context), PHOTOBRIDGE_ALL_CARDS, 0, 0, count));
 }
 
 int
-photobridge_file_name (Camera *camera, GPContext *context, uint32_t handle, char *name, size_t name_size)
+photobridge_file_details (Camera *camera, GPContext *context, uint32_t handle, char *name, size_t name_size,
+	int64_t *taken, int64_t *bytes)
 {
 	PTPObjectInfo info = { 0 };
 	uint16_t ret = ptp_getobjectinfo (prepare (camera, context), handle, &info);
@@ -60,6 +74,8 @@ photobridge_file_name (Camera *camera, GPContext *context, uint32_t handle, char
 		return translate_ptp_result (ret);
 	snprintf (name, name_size, "%s",
 		info.ObjectFormat == PTP_OFC_Association || !info.Filename ? "" : info.Filename);
+	*taken = info.CaptureDate > 0 ? info.CaptureDate : info.ModificationDate > 0 ? info.ModificationDate : 0;
+	*bytes = (int64_t)info.ObjectSize;
 	ptp_free_objectinfo (&info);
 	return GP_OK;
 }

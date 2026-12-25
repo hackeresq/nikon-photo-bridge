@@ -514,12 +514,32 @@ JNIEXPORT jobjectArray FN(nativeCapture) (JNIEnv *env, jobject self)
 	return result;
 }
 
-/* The camera's numbers for everything on its cards. */
-JNIEXPORT jintArray FN(nativeListFiles) (JNIEnv *env, jobject self)
+/* The numbers of the cards in the camera. */
+JNIEXPORT jintArray FN(nativeListCards) (JNIEnv *env, jobject self)
+{
+	uint32_t *cards = NULL, count = 0;
+	jintArray result = NULL;
+	int ret = camera ? photobridge_list_cards (camera, context, &cards, &count) : GP_ERROR_BAD_PARAMETERS;
+
+	if (ret < GP_OK) {
+		throw_error (env, "Could not list the memory cards", ret);
+	} else {
+		result = (*env)->NewIntArray (env, (jsize)count);
+		if (result && count)
+			(*env)->SetIntArrayRegion (env, result, 0, (jsize)count, (const jint *)cards);
+	}
+	free (cards);
+	return result;
+}
+
+/* The camera's numbers for everything on a card, or on all of them for -1. */
+JNIEXPORT jintArray FN(nativeListFiles) (JNIEnv *env, jobject self, jint card)
 {
 	uint32_t *handles = NULL, count = 0;
 	jintArray result = NULL;
-	int ret = camera ? photobridge_list_files (camera, context, &handles, &count) : GP_ERROR_BAD_PARAMETERS;
+	int ret = camera
+		? photobridge_list_files (camera, context, (uint32_t)card, &handles, &count)
+		: GP_ERROR_BAD_PARAMETERS;
 
 	if (ret < GP_OK) {
 		throw_error (env, "Could not list the photos", ret);
@@ -542,17 +562,23 @@ JNIEXPORT jint FN(nativeCountFiles) (JNIEnv *env, jobject self)
 	return (jint)count;
 }
 
-JNIEXPORT jstring FN(nativeFileName) (JNIEnv *env, jobject self, jint handle)
+/* Returns the name of a file, or an empty one for a folder. Puts when it was taken and its size in details. */
+JNIEXPORT jstring FN(nativeFileDetails) (JNIEnv *env, jobject self, jint handle, jlongArray details)
 {
 	char name[256] = "";
+	int64_t taken = 0, bytes = 0;
+	jlong values[2];
 	int ret = camera
-		? photobridge_file_name (camera, context, (uint32_t)handle, name, sizeof (name))
+		? photobridge_file_details (camera, context, (uint32_t)handle, name, sizeof (name), &taken, &bytes)
 		: GP_ERROR_BAD_PARAMETERS;
 
 	if (ret < GP_OK) {
 		throw_error (env, "Could not look up a photo", ret);
 		return NULL;
 	}
+	values[0] = taken;
+	values[1] = bytes;
+	(*env)->SetLongArrayRegion (env, details, 0, 2, values);
 	return (*env)->NewStringUTF (env, name);
 }
 

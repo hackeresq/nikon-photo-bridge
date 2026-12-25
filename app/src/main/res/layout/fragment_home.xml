@@ -19,116 +19,10 @@
             android:paddingEnd="16dp"
             android:paddingBottom="16dp">
 
-            <LinearLayout
+            <include
                 android:id="@+id/photos"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <com.google.android.material.card.MaterialCardView
-                    style="?attr/materialCardViewFilledStyle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical">
-
-                        <com.hackeresq.photobridge.FilledPhotoView
-                            android:id="@+id/lastImage"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:contentDescription="@string/last_photo"
-                            android:foreground="?attr/selectableItemBackground"
-                            android:maxHeight="420dp" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:minHeight="56dp"
-                            android:orientation="horizontal"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="4dp">
-
-                            <TextView
-                                android:id="@+id/lastName"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:ellipsize="middle"
-                                android:singleLine="true"
-                                android:textAppearance="?attr/textAppearanceTitleMedium" />
-
-                            <TextView
-                                android:id="@+id/lastDetail"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="10dp"
-                                android:layout_weight="1"
-                                android:singleLine="true"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurfaceVariant" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/share"
-                                style="@style/Button.Icon"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:contentDescription="@string/share"
-                                app:icon="@drawable/ic_share" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <LinearLayout
-                    android:id="@+id/recent"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:orientation="horizontal">
-
-                <com.hackeresq.photobridge.FilledPhotoView
-                    android:id="@+id/recent1"
-                    android:layout_width="0dp"
-                    android:layout_height="68dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/earlier_photo"
-                    android:foreground="?attr/selectableItemBackground"
-                    app:shapeAppearanceOverlay="@style/Shape.Thumbnail" />
-
-                <com.hackeresq.photobridge.FilledPhotoView
-                    android:id="@+id/recent2"
-                    android:layout_width="0dp"
-                    android:layout_height="68dp"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/earlier_photo"
-                    android:foreground="?attr/selectableItemBackground"
-                    app:shapeAppearanceOverlay="@style/Shape.Thumbnail" />
-
-                <com.hackeresq.photobridge.FilledPhotoView
-                    android:id="@+id/recent3"
-                    android:layout_width="0dp"
-                    android:layout_height="68dp"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/earlier_photo"
-                    android:foreground="?attr/selectableItemBackground"
-                    app:shapeAppearanceOverlay="@style/Shape.Thumbnail" />
-
-                <com.hackeresq.photobridge.FilledPhotoView
-                    android:id="@+id/recent4"
-                    android:layout_width="0dp"
-                    android:layout_height="68dp"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/earlier_photo"
-                    android:foreground="?attr/selectableItemBackground"
-                    app:shapeAppearanceOverlay="@style/Shape.Thumbnail" />
-                </LinearLayout>
-            </LinearLayout>
+                layout="@layout/photo_cards"
+                android:visibility="gone" />
 
             <!-- In place of the photos until there are any -->
             <com.google.android.material.card.MaterialCardView
@@ -333,6 +227,62 @@
                     android:layout_height="wrap_content"
                     android:contentDescription="@string/share_location"
                     android:saveEnabled="false" />
+            </LinearLayout>
+
+                    <com.google.android.material.divider.MaterialDivider
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:dividerInsetStart="54dp" />
+
+            <LinearLayout
+                android:id="@+id/pastRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="72dp"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_past"
+                    app:tint="?attr/colorOnSurfaceVariant" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_marginEnd="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/past_photos"
+                        android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                    <TextView
+                        android:id="@+id/pastStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/past_photos_help"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_forward"
+                    app:tint="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>

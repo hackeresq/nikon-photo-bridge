@@ -3,13 +3,10 @@ package com.hackeresq.photobridge
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.text.format.DateFormat
-import android.text.format.Formatter
 import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,21 +23,15 @@ import com.hackeresq.photobridge.location.PairingStore
 import com.hackeresq.photobridge.location.PhoneLocation
 import com.hackeresq.photobridge.location.SharePhase
 import com.hackeresq.photobridge.location.ShareState
-import kotlinx.coroutines.Dispatchers
+import com.hackeresq.photobridge.remote.PastPhotos
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.Date
 
 /** The photos that came in, and a switch each for receiving photos and sharing the location. */
 class HomeFragment : Fragment(R.layout.fragment_home) {
     private lateinit var binding: FragmentHomeBinding
-    private var saved: List<ReceivedPhoto> = emptyList()
-    private var shown: List<ReceivedPhoto> = emptyList()
-    private var showingPartial = false
+    private lateinit var cards: PhotoCards
 
     private val pairToReceive = PairFirst(this, "receive", ::beginReceiving)
     private val pairToShare = PairFirst(this, "share") { askAccess.launch(BluetoothAccess.ASKED) }
@@ -55,7 +46,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentHomeBinding.bind(view)
-        showingPartial = false
+        cards = PhotoCards(this, binding.photos)
 
         pairToReceive.attach()
         pairToShare.attach()
@@ -65,23 +56,17 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         binding.receive.setOnClickListener { switchReceiving() }
         binding.location.setOnClickListener { switchSharing(binding.location.isChecked) }
         binding.remote.setOnClickListener { (requireActivity() as MainActivity).openRemote() }
-
-        binding.lastImage.setOnClickListener { withPhoto(0, PhotoActions::open) }
-        binding.share.setOnClickListener { withPhoto(0, PhotoActions::share) }
-        recentViews().forEachIndexed { index, image ->
-            image.setOnClickListener { withPhoto(index + 1, PhotoActions::open) }
-        }
+        binding.pastRow.setOnClickListener { (requireActivity() as MainActivity).openPastPhotos() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { combine(BridgeState.state, LocationShareService.state, ::Pair).collect { render() } }
+                launch { cards.follow(::render) }
                 launch {
-                    BridgeState.state.map { it.lastUri }.distinctUntilChanged().conflate().collect {
-                        saved = RecentPhotos.load(requireContext(), PHOTOS)
-                        render()
+                    PastPhotos.state.collect {
+                        binding.pastStatus.text = PastText.home(it) ?: getString(R.string.past_photos_help)
                     }
                 }
-                launch { showIncomingPhoto() }
             }
         }
     }
@@ -91,14 +76,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         // Someone looking at the app is probably about to use the camera, so stop resting. This is also
         // when Android allows a bridge that was started from the tile to use the location.
         if (BridgeState.state.value.running) BridgeService.start(requireContext())
-    }
-
-    private fun recentViews() = with(binding) { listOf(recent1, recent2, recent3, recent4) }
-
-    private fun withPhoto(index: Int, action: (Context, Uri) -> Boolean) {
-        if (index == 0 && BridgeState.state.value.uploading != null) return // the picture shown is still arriving
-        val photo = shown.getOrNull(if (BridgeState.state.value.uploading != null) index - 1 else index) ?: return
-        if (!action(requireContext(), photo.uri)) toast(R.string.no_photo_app)
     }
 
     /** The switch only moves once receiving has really started or stopped. */
@@ -172,7 +149,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val settings = Settings.load(requireContext())
         val state = BridgeState.state.value
         showSwitches(settings, state, LocationShareService.state.value)
-        showPhotos(state)
+        cards.show(state)
         showGuide(settings, state)
     }
 
@@ -191,38 +168,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         locationStatus.text = HomeText.location(on, paired, ftp, state, share, sentAt)
     }
 
-    private fun showPhotos(state: UiState) = with(binding) {
-        val latest = state.lastUri?.let { uri ->
-            saved.firstOrNull { it.uri == uri } ?: ReceivedPhoto(uri, state.lastName.orEmpty(), System.currentTimeMillis())
-        }
-        // An upload is written straight into the gallery, so it can be listed before it is complete.
-        shown = (listOfNotNull(latest) + saved).distinctBy { it.uri }.filter { it.name != state.uploading?.name }
-        val incoming = state.uploading
-
-        lastName.text = incoming?.name ?: shown.firstOrNull()?.name
-        lastDetail.text = if (incoming != null) {
-            Formatter.formatShortFileSize(requireContext(), state.uploadedBytes)
-        } else {
-            shown.firstOrNull()?.time(requireContext())
-        }
-        share.isVisible = incoming == null
-        if (incoming == null) {
-            // The transfer may have ended without a new photo, so go back to the last complete one.
-            if (showingPartial) lastImage.tag = null
-            showingPartial = false
-            shown.firstOrNull()?.let { RecentPhotos.show(lastImage, it.uri, LARGE, viewLifecycleOwner.lifecycleScope) }
-        }
-
-        val earlier = if (incoming != null) shown else shown.drop(1)
-        recent.isVisible = earlier.isNotEmpty()
-        recentViews().forEachIndexed { index, image ->
-            val photo = earlier.getOrNull(index)
-            // Keeps its place, so that a few photos are not stretched across the row.
-            image.visibility = if (photo == null) View.INVISIBLE else View.VISIBLE
-            photo?.let { RecentPhotos.show(image, it.uri, RecentPhotos.SMALL, viewLifecycleOwner.lifecycleScope) }
-        }
-    }
-
     private fun showGuide(settings: Settings, state: UiState) = with(binding) {
         val firstTime = settings.awaitingFirstPhoto
         val direct = if (state.running) state.direct else !settings.useFtp
@@ -233,9 +178,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             waitingForUploads -> null // the camera only logs in once it has a photo to send
             else -> Guide.transferStep(state)
         }
-        val havePhotos = shown.isNotEmpty() || state.uploading != null
-        val guiding = (firstTime && step != null) || !havePhotos
-        photos.isVisible = !guiding
+        val guiding = (firstTime && step != null) || cards.isEmpty
+        photos.root.isVisible = !guiding
         guideCard.isVisible = guiding
         guideTitle.setText(if (step == null) R.string.no_photos_title else R.string.connecting_title)
         guide.text = when {
@@ -254,31 +198,5 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         cameraPassword.text = "Password: ${settings.ftpPassword}"
     }
 
-    /** Redraws the photo being received as more of it arrives. */
-    private suspend fun showIncomingPhoto() {
-        BridgeState.state
-            .map { it.uploading to it.uploadedBytes }
-            .distinctUntilChanged()
-            .conflate()
-            .collect { (file, bytes) ->
-                if (file == null || bytes == 0L) return@collect
-                val bitmap = if (PartialImage.isSupported(file)) {
-                    withContext(Dispatchers.IO) { PartialImage.decode(file) } ?: return@collect
-                } else {
-                    null
-                }
-                if (BridgeState.state.value.uploading == file) {
-                    showingPartial = true
-                    binding.lastImage.tag = file // a thumbnail that is still loading no longer belongs here
-                    binding.lastImage.setImageBitmap(bitmap)
-                }
-            }
-    }
-
     private fun toast(text: Int) = Toast.makeText(requireContext(), text, Toast.LENGTH_LONG).show()
-
-    private companion object {
-        const val PHOTOS = 6 // one large, four small, and one that may still be arriving
-        const val LARGE = 1200
-    }
 }

@@ -115,6 +115,25 @@
         <item name="backgroundTint">@color/main_button_background</item>
     </style>
 
+    <!-- Takes the place of the main button to end what it started. -->
+    <style name="Button.Stop" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:maxWidth">2000dp</item>
+        <item name="android:minHeight">60dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceTitleMedium</item>
+    </style>
+
+    <!-- A round button to count up or down. -->
+    <style name="Button.Step" parent="Widget.Material3.Button.IconButton.Filled">
+        <item name="android:minWidth">64dp</item>
+        <item name="android:minHeight">64dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="iconTint">@color/text</item>
+        <item name="backgroundTint">@color/raised</item>
+    </style>
+
     <!-- Something that is on (amber) or off, or one of several choices. -->
     <style name="Button.Option" parent="Widget.Material3.Button.TextButton">
         <item name="android:maxWidth">2000dp</item>

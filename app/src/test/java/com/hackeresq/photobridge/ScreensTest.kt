@@ -26,6 +26,11 @@ import com.hackeresq.photobridge.location.ShareState
 import com.hackeresq.photobridge.remote.CameraControl
 import com.hackeresq.photobridge.remote.ExposureSetting
 import com.hackeresq.photobridge.remote.ExposureValue
+import com.hackeresq.photobridge.remote.CameraPhoto
+import com.hackeresq.photobridge.remote.FoundPhotos
+import com.hackeresq.photobridge.remote.PastPhotos
+import com.hackeresq.photobridge.remote.PastRange
+import com.hackeresq.photobridge.remote.PastState
 import com.hackeresq.photobridge.remote.RemotePhase
 import com.hackeresq.photobridge.remote.RemoteState
 import com.hackeresq.photobridge.remote.RemoteViewModel
@@ -90,6 +95,8 @@ class ScreensTest {
     @After
     fun reset() {
         ShadowDialog.reset()
+        PastPhotos.screenOpen = false
+        PastPhotos.stop()
         CameraControl.screenOpen = false
         CameraControl.update { RemoteState() }
         LocationShareService.update { ShareState() }
@@ -598,6 +605,57 @@ class ScreensTest {
         problems.photoArrived("DSC_1.JPG")
         problems.photoArrived("DSC_2.JPG")
         assertEquals(0, shown.size())
+    }
+
+    @Test
+    fun getsPastPhotos() {
+        open()
+        on<View>(R.id.pastRow).performClick()
+        idle()
+        fun shown(id: Int) = on<View>(id).visibility == View.VISIBLE
+        try {
+            assertEquals("Past photos", on<MaterialToolbar>(R.id.toolbar).title)
+            assertEquals("2", text(R.id.amount))
+            assertEquals("Not connected", text(R.id.title))
+            assertEquals("Connect and find photos", text(R.id.action))
+
+            tap(on(R.id.days))
+            tap(on(R.id.more))
+            assertEquals(PastRange(3, PastRange.Unit.DAYS), PastPhotos.state.value.range)
+            assertEquals("3", text(R.id.amount))
+            assertTrue(on<MaterialButton>(R.id.days).isChecked)
+            on<EditText>(R.id.amount).setText("12")
+            idle()
+            assertEquals(PastRange(12, PastRange.Unit.DAYS), PastPhotos.state.value.range)
+            tap(on(R.id.last30))
+            assertEquals(PastRange(30, PastRange.Unit.MINUTES), PastPhotos.state.value.range)
+            assertEquals("30", text(R.id.amount))
+            assertTrue(on<MaterialButton>(R.id.last30).isChecked)
+
+            BridgeState.update { UiState(running = true, direct = true, cameraConnected = true) }
+            idle()
+            assertEquals("Looking for photos", text(R.id.title))
+            assertFalse(on<View>(R.id.action).isEnabled)
+            val photo = CameraPhoto("", "DSC_0001.JPG", 1)
+            PastPhotos.found(PastPhotos.state.value.range, FoundPhotos(listOf(photo), 0))
+            idle()
+            assertEquals("Get 1 photo", text(R.id.action))
+            tap(on(R.id.action))
+            assertTrue(shown(R.id.stop))
+            assertFalse(shown(R.id.choice))
+            main.recreate()
+            idle()
+            assertEquals("Past photos", on<MaterialToolbar>(R.id.toolbar).title)
+            assertEquals("0 of 1 photo", text(R.id.title))
+            PastPhotos.finished(photo, saved = true)
+            idle()
+            assertEquals("1 photo saved", text(R.id.title))
+            tap(on(R.id.action))
+            assertEquals("Photo Bridge", on<MaterialToolbar>(R.id.toolbar).title)
+            assertEquals(PastState.Step.CHOOSING, PastPhotos.state.value.step)
+        } finally {
+            BridgeState.update { UiState() }
+        }
     }
 
     @Test

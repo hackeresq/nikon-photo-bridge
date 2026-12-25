@@ -38,6 +38,13 @@ To use FTP instead, choose it in settings and enter a username, password and por
 
 If the camera and phone are both on another network, such as home Wi-Fi with the camera in station mode, turn off **Join the camera's Wi-Fi automatically**. For the camera connection, also enter the camera's IP address.
 
+## Past photos
+
+**Past photos**, on the home screen, copies photos that were already on the camera, from the last minutes, hours or days. It
+skips the ones this app has saved before, videos, and RAW files that have a JPEG. The time goes by the camera's clock.
+
+It uses the same connection as remote control, also if you receive photos over FTP: with FTP only the camera can send photos.
+
 ## Location
 
 There are two ways to get a location into your photos:

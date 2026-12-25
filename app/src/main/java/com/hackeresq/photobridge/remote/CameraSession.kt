@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
 import com.hackeresq.photobridge.CameraBattery
+import com.hackeresq.photobridge.SavedPhotos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.ZonedDateTime
 import java.util.concurrent.Executors
 
 /**
@@ -43,6 +45,7 @@ class CameraSession(
     private var batteryChecked: Long? = null
     private val silence = SilenceCheck()
     private var filesCounted = 0L
+    private val past = PastFinder(GPhoto::listFilesByCard, ::lookUp)
     private var exposureRead = 0L
     private var nextExposure = 0
 
@@ -128,7 +131,8 @@ class CameraSession(
                 failures = 0
                 if (silence.answered(newPhoto = more)) throw stale("The camera was off for a moment")
                 checkForMissedPhotos()
-                if (!more) pauseWatching()
+                // New photos go first.
+                if (!more && !continuePastPhotos()) pauseWatching()
             } catch (e: StaleConnection) {
                 throw e.reason
             } catch (e: GPhotoException) {
@@ -137,6 +141,45 @@ class CameraSession(
                 delay(100)
             }
         }
+    }
+
+    /** Looks for past photos or copies one of them. Returns whether there was something to do. */
+    private fun CoroutineScope.continuePastPhotos(): Boolean {
+        when {
+            PastPhotos.copying -> {
+                val photo = PastPhotos.state.value.queue.firstOrNull() ?: return false
+                PastPhotos.finished(photo, saved = copy(photo))
+            }
+            PastPhotos.searching -> findPastPhotos()
+            else -> return false
+        }
+        return true
+    }
+
+    private fun CoroutineScope.findPastPhotos() {
+        val range = PastPhotos.state.value.range
+        try {
+            val since = range.start(ZonedDateTime.now()).toInstant().toEpochMilli()
+            val files = past.find(since) { checked ->
+                if (checked % 10 == 0) PastPhotos.checked(range, checked)
+                isActive && PastPhotos.searching && PastPhotos.state.value.range == range
+            } ?: return
+            val photos = PastFinder.toCopy(files)
+            val saved = SavedPhotos.load(context)
+            val missing = photos.filterNot(saved::contains)
+            PastPhotos.found(range, FoundPhotos(missing, skipped = photos.size - missing.size))
+        } catch (e: GPhotoException) {
+            if (e.isNetworkError) throw e
+            PastPhotos.searchFailed(range, e.message)
+        }
+    }
+
+    /** One file that cannot be read should not end the search. */
+    private fun lookUp(handle: Int): CameraPhoto? = try {
+        GPhoto.photo(handle)
+    } catch (e: GPhotoException) {
+        if (e.isNetworkError) throw e
+        null
     }
 
     private fun checkForMissedPhotos() {
@@ -162,8 +205,10 @@ class CameraSession(
     /** Every check costs both batteries, so there is only one a second. Buttons on the screen end the wait. */
     private suspend fun pauseWatching() {
         val end = SystemClock.elapsedRealtime() + CHECK_INTERVAL_MS
-        while (SystemClock.elapsedRealtime() < end && !control.shutterPressed.get() && !control.wantsLiveView) {
-            delay(if (control.screenOpen) BUTTON_INTERVAL_MS else CHECK_INTERVAL_MS)
+        while (
+            SystemClock.elapsedRealtime() < end && !control.shutterPressed.get() && !control.wantsLiveView && !PastPhotos.waiting
+        ) {
+            delay(if (control.screenOpen || PastPhotos.screenOpen) BUTTON_INTERVAL_MS else CHECK_INTERVAL_MS)
         }
     }
 

@@ -16,8 +16,17 @@ class GPhotoException(message: String, val code: Int) : IOException(message) {
     }
 }
 
-/** [handle] is the camera's number for the file, or 0 when only its folder is known. */
-data class CameraPhoto(val folder: String, val name: String, val handle: Int = 0) {
+/**
+ * [handle] is the camera's number for the file, or 0 when only its folder is known. [takenAt] is in
+ * milliseconds since 1970, by the camera's clock, or 0 if unknown.
+ */
+data class CameraPhoto(
+    val folder: String,
+    val name: String,
+    val handle: Int = 0,
+    val takenAt: Long = 0,
+    val bytes: Long = 0,
+) {
     companion object {
         /**
          * Which files of one shot to copy to the phone. With RAW + JPEG that is the JPEG alone,
@@ -74,14 +83,20 @@ object GPhoto {
         nativeNextPhoto()?.let { (folder, name) -> CameraPhoto(folder, name) }
 
     /** The camera's numbers for everything on its cards. Also empty if the camera did not answer. */
-    fun listFiles(): IntArray = nativeListFiles()
+    fun listFiles(): IntArray = nativeListFiles(ALL_CARDS)
+
+    /** The same, for each memory card. */
+    fun listFilesByCard(): List<IntArray> = nativeListCards().map(::nativeListFiles)
 
     /** How many files and folders are on the camera, or null if it does not say. */
     fun countFiles(): Int? = nativeCountFiles().takeIf { it >= 0 }
 
     /** Returns null for a folder. */
-    fun photo(handle: Int): CameraPhoto? =
-        nativeFileName(handle).takeIf { it.isNotEmpty() }?.let { CameraPhoto("", it, handle) }
+    fun photo(handle: Int): CameraPhoto? {
+        val details = LongArray(2)
+        val name = nativeFileDetails(handle, details).takeIf { it.isNotEmpty() } ?: return null
+        return CameraPhoto("", name, handle, takenAt = details[0] * 1_000, bytes = details[1])
+    }
 
     fun download(photo: CameraPhoto, target: File) =
         if (photo.handle != 0) {
@@ -89,6 +104,8 @@ object GPhoto {
         } else {
             nativeDownload(photo.folder, photo.name, target.absolutePath)
         }
+
+    private const val ALL_CARDS = -1
 
     private external fun nativeConnect(address: String, settingsDir: String)
     private external fun nativeDisconnect()
@@ -102,9 +119,11 @@ object GPhoto {
     private external fun nativeSetting(name: String): Array<String>?
     private external fun nativeChangeSetting(name: String, value: String)
     private external fun nativeNextPhoto(): Array<String>?
-    private external fun nativeListFiles(): IntArray
+    private external fun nativeListCards(): IntArray
+    private external fun nativeListFiles(card: Int): IntArray
     private external fun nativeCountFiles(): Int
-    private external fun nativeFileName(handle: Int): String
+    /** Fills [details] with when it was taken, in seconds since 1970, and its size. */
+    private external fun nativeFileDetails(handle: Int, details: LongArray): String
     private external fun nativeDownloadFile(handle: Int, target: String)
     private external fun nativeDownload(folder: String, name: String, target: String)
 }

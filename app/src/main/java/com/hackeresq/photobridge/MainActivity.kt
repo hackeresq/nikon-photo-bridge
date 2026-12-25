@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** Holds the bar at the top, and shows the home screen or remote control under it. */
+/** Holds the bar at the top, and shows the home screen, remote control or past photos under it. */
 class MainActivity : AppCompatActivity() {
     private val remote: RemoteViewModel by viewModels()
     private lateinit var binding: ActivityMainBinding
@@ -72,12 +72,16 @@ class MainActivity : AppCompatActivity() {
         showTitle()
     }
 
-    fun openRemote() {
+    fun openRemote() = open(RemoteFragment(), REMOTE)
+
+    fun openPastPhotos() = open(PastFragment(), PAST_PHOTOS)
+
+    private fun open(screen: Fragment, name: String) {
         if (supportFragmentManager.backStackEntryCount > 0 || supportFragmentManager.isStateSaved) return
         supportFragmentManager.commit {
             setReorderingAllowed(true)
-            replace(R.id.screen, RemoteFragment())
-            addToBackStack(null)
+            replace(R.id.screen, screen)
+            addToBackStack(name)
         }
     }
 
@@ -94,8 +98,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTitle() = with(binding) {
-        val home = supportFragmentManager.backStackEntryCount == 0
-        toolbar.setTitle(if (home) R.string.app_name else R.string.remote)
+        val opened = supportFragmentManager.backStackEntryCount
+        val home = opened == 0
+        toolbar.setTitle(
+            when {
+                home -> R.string.app_name
+                supportFragmentManager.getBackStackEntryAt(opened - 1).name == PAST_PHOTOS -> R.string.past_photos
+                else -> R.string.remote
+            },
+        )
         if (home) toolbar.navigationIcon = null else toolbar.setNavigationIcon(R.drawable.ic_back)
         toolbar.setNavigationIconTint(ContextCompat.getColor(this@MainActivity, R.color.text))
         toolbar.navigationContentDescription = if (home) null else getString(R.string.back)
@@ -127,6 +138,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val REMOTE = "remote"
+        private const val PAST_PHOTOS = "past"
         const val ACTION_START_BRIDGE = "com.hackeresq.photobridge.START_BRIDGE"
     }
 }

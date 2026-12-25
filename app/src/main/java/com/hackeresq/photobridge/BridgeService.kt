@@ -28,6 +28,8 @@ import com.hackeresq.photobridge.remote.CameraSession
 import com.hackeresq.photobridge.remote.CatchUp
 import com.hackeresq.photobridge.remote.GPhotoException
 import com.hackeresq.photobridge.remote.NewPhotos
+import com.hackeresq.photobridge.remote.PastPhotos
+import com.hackeresq.photobridge.remote.PastState
 import com.hackeresq.photobridge.remote.RemotePhase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -273,6 +276,11 @@ class BridgeService : Service() {
     }
 
     private suspend fun observe(): Unit = coroutineScope {
+        launch {
+            PastPhotos.state.map { it.step }.distinctUntilChanged().drop(1).collect { step ->
+                if (step == PastState.Step.DONE) endAfterPastPhotos()
+            }
+        }
         launch { BridgeState.state.map { it.wifi }.distinctUntilChanged().collect(::followLocation) }
         launch {
             BridgeState.state
@@ -285,6 +293,13 @@ class BridgeService : Service() {
                     }
                 }
         }
+    }
+
+    /** Someone who receives over FTP only wanted this connection for the past photos. */
+    private fun endAfterPastPhotos() {
+        val inUse = PastPhotos.screenOpen || CameraControl.screenOpen
+        if (inUse || !BridgeState.state.value.direct || !Settings.load(this).useFtp) return
+        stop(this)
     }
 
     /** Stays connected to the camera until [camera] is cancelled. Main thread only. */
@@ -370,6 +385,7 @@ class BridgeService : Service() {
     private fun shutDown() {
         if (!started) return
         started = false
+        if (PastPhotos.copying) PastPhotos.stop()
         observers?.cancel()
         tracker?.pause()
         val lastLink = link
