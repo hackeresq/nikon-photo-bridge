@@ -36,7 +36,7 @@ class CameraSession(
         fun onConnected()
         fun onCopyStarted(file: File)
         /** Saves [file] to the gallery, or throws. */
-        fun onCopied(file: File)
+        fun onCopied(file: File, past: Boolean)
         fun onCopyFailed(file: File, reason: String?)
     }
 
@@ -46,7 +46,7 @@ class CameraSession(
     private var batteryChecked: Long? = null
     private val silence = SilenceCheck()
     private var filesCounted = 0L
-    private val past = PastFinder(GPhoto::listFilesByCard, ::lookUp)
+    private val past = PastFinder(GPhoto::listFilesByCard, GPhoto::photo)
     private var exposureRead = 0L
     private var nextExposure = 0
 
@@ -109,7 +109,7 @@ class CameraSession(
         for (handle in missed) {
             if (!isActive) return
             val photo = GPhoto.photo(handle) ?: continue
-            newPhotos.added(photo, SystemClock.elapsedRealtime())?.let(::copy)
+            newPhotos.added(photo, SystemClock.elapsedRealtime())?.let { copy(it) }
         }
         catchUp.settle(files)
     }
@@ -150,7 +150,11 @@ class CameraSession(
         when {
             PastPhotos.copying -> {
                 val photo = PastPhotos.state.value.queue.firstOrNull() ?: return false
-                PastPhotos.finished(photo, saved = copy(photo))
+                val before = PastPhotos.state.value
+                val saved = copy(photo, past = true)
+                PastPhotos.finished(photo, saved)
+                val count = "${before.saved + if (saved) 1 else 0} of ${before.total}"
+                BridgeState.log("Past photos saved: $count, the last one ${photo.name}", replacing = "Past photos saved")
             }
             PastPhotos.searching -> findPastPhotos()
             else -> return false
@@ -169,19 +173,12 @@ class CameraSession(
             val photos = PastFinder.toCopy(files)
             val saved = SavedPhotos.load(context)
             val missing = photos.filterNot(saved::contains)
-            PastPhotos.found(range, FoundPhotos(missing, skipped = photos.size - missing.size))
+            PastPhotos.found(range, FoundPhotos(missing, photos.size - missing.size, past.unreadable))
+            BridgeState.log(past.report(since, missing, photos - missing.toSet()))
         } catch (e: GPhotoException) {
             if (e.isNetworkError) throw e
             PastPhotos.searchFailed(range, e.message)
         }
-    }
-
-    /** One file that cannot be read should not end the search. */
-    private fun lookUp(handle: Int): CameraPhoto? = try {
-        GPhoto.photo(handle)
-    } catch (e: GPhotoException) {
-        if (e.isNetworkError) throw e
-        null
     }
 
     private fun checkForMissedPhotos() {
@@ -219,8 +216,8 @@ class CameraSession(
         val added = GPhoto.nextPhoto()
         if (!BridgeState.state.value.receiving) return added != null
         val now = SystemClock.elapsedRealtime()
-        added?.let { newPhotos.added(it, now) }?.let(::copy)
-        newPhotos.rawsToCopy(now).forEach(::copy)
+        added?.let { newPhotos.added(it, now) }?.let { copy(it) }
+        newPhotos.rawsToCopy(now).forEach { copy(it) }
         return added != null
     }
 
@@ -293,7 +290,7 @@ class CameraSession(
         try {
             val shot = GPhoto.capture()
             silence.tookPhoto()
-            val copied = CameraPhoto.toCopy(shot).filter(::copy)
+            val copied = CameraPhoto.toCopy(shot).filter { copy(it) }
             if (copied.isNotEmpty()) {
                 shot.forEach(newPhotos::copied)
                 val saved = "Saved " + copied.joinToString { it.name }
@@ -313,13 +310,13 @@ class CameraSession(
     }
 
     /** Returns whether it worked. A lost connection is thrown, as the photo can be fetched after it is back. */
-    private fun copy(photo: CameraPhoto): Boolean {
+    private fun copy(photo: CameraPhoto, past: Boolean = false): Boolean {
         control.setPhase(RemotePhase.COPYING)
         val file = File(context.cacheDir, File(photo.name).name)
         host.onCopyStarted(file)
         try {
             GPhoto.download(photo, file)
-            host.onCopied(file)
+            host.onCopied(file, past)
             newPhotos.copied(photo)
             control.setPhase(RemotePhase.LIVE) { "Saved ${photo.name}" }
             return true

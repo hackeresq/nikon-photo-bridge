@@ -49,8 +49,12 @@ object BridgeState {
 
     fun update(change: (UiState) -> UiState) = _state.update(change)
 
-    fun log(message: String) {
+    /** With [replacing], the last line makes way if it starts with that. For something that counts up. */
+    fun log(message: String, replacing: String? = null) {
         val line = "${LocalTime.now().format(clock)}  $message"
-        _state.update { it.copy(log = (it.log + line).takeLast(MAX_LOG_LINES)) }
+        _state.update {
+            val same = replacing != null && it.log.lastOrNull()?.substringAfter("  ")?.startsWith(replacing) == true
+            it.copy(log = ((if (same) it.log.dropLast(1) else it.log) + line).takeLast(MAX_LOG_LINES))
+        }
     }
 }

@@ -84,6 +84,11 @@ class BridgeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_WAKE && !started) {
+            // It was just being switched off, which must not switch it on again.
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         val current = BridgeState.state.value.direct
         val direct = intent?.takeIf { it.hasExtra(EXTRA_DIRECT) }?.getBooleanExtra(EXTRA_DIRECT, true)
             ?: if (started) current else !Settings.load(this).useFtp
@@ -378,8 +383,8 @@ class BridgeService : Service() {
             scope.launch { tracker?.refine() }
         }
 
-        override fun onCopied(file: File) {
-            if (!store(file)) throw IOException("this app cannot save this type of file")
+        override fun onCopied(file: File, past: Boolean) {
+            if (!store(file, past)) throw IOException("this app cannot save this type of file")
         }
 
         override fun onCopyFailed(file: File, reason: String?) {
@@ -520,12 +525,13 @@ class BridgeService : Service() {
     }
 
     /** Puts a complete photo in the gallery. Returns false for files the gallery does not hold. */
-    private fun store(file: File): Boolean {
+    private fun store(file: File, past: Boolean = false): Boolean {
         val uri = gallery.finish(file, locationFor(file)) ?: return false
         val settings = Settings.load(this)
         if (settings.awaitingFirstPhoto) Settings.save(this, settings.copy(awaitingFirstPhoto = false))
         problems.photoArrived(file.name)
-        BridgeState.log("Saved ${file.name} (${file.length() / 1024} KB)")
+        // There can be hundreds of past photos, so those share a line.
+        if (!past) BridgeState.log("Saved ${file.name} (${file.length() / 1024} KB)")
         BridgeState.update {
             it.finished(file).copy(received = it.received + 1, lastName = file.name, lastUri = uri)
         }
@@ -602,6 +608,7 @@ class BridgeService : Service() {
         private const val CHANNEL_ID = "bridge"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.hackeresq.photobridge.STOP"
+        private const val ACTION_WAKE = "com.hackeresq.photobridge.WAKE"
         private const val EXTRA_DIRECT = "direct"
         private const val EXTRA_ONLY_PAST = "onlyPast"
         private const val UNUSED_MS = 10_000L
@@ -620,6 +627,11 @@ class BridgeService : Service() {
             val intent = Intent(context, BridgeService::class.java)
             if (direct != null) intent.putExtra(EXTRA_DIRECT, direct)
             context.startForegroundService(intent)
+        }
+
+        /** Looks for the camera right away if it was resting. Does nothing if the service is off. */
+        fun wake(context: Context) {
+            context.startService(Intent(context, BridgeService::class.java).setAction(ACTION_WAKE))
         }
 
         /** Switches receiving on, also if there is already a connection that is only for past photos. */

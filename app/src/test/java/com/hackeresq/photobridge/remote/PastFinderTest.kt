@@ -51,6 +51,25 @@ class PastFinderTest {
     }
 
     @Test
+    fun saysWhichFilesItCouldNotRead() {
+        val files = card(4)
+        var busy = true
+        val finder = PastFinder({ listOf(files.keys.toIntArray()) }) {
+            looked++
+            if (it == 3 && busy) throw GPhotoException("busy", GPhotoException.REFUSED) else files[it]
+        }
+        val found = finder.find(0) { true }!!
+        assertEquals(3, found.size)
+        assertEquals("tried twice", 5, looked)
+        assertEquals(1, finder.unreadable)
+        val report = finder.report(0, found.filter { it.handle > 1 }.sortedBy { it.handle }, found.filter { it.handle == 1 })
+        assertTrue(report, "checked 4 files. To get: 2 (0002 0004). On the phone: 1 (0001). Unreadable: 1." in report)
+        busy = false
+        assertEquals("tries again", 4, finder.find(0) { true }!!.size)
+        assertEquals(0, finder.unreadable)
+    }
+
+    @Test
     fun copiesTheOldestFirstAndNoRawWithAJpeg() {
         val files = listOf(
             photo("DSC_0003.JPG", 3), photo("DSC_0003.NEF", 3), photo("DSC_0003.JPG", 3), // RAW + JPEG, on two cards

@@ -28,8 +28,11 @@ data class PastRange(val amount: Int, val unit: Unit, val today: Boolean = false
     }
 }
 
-/** What is on the camera from the chosen time. [skipped] more are already on the phone. */
-data class FoundPhotos(val photos: List<CameraPhoto>, val skipped: Int) {
+/**
+ * What is on the camera from the chosen time. [skipped] more are already on the phone, and the camera
+ * gave no answer about [unreadable] files.
+ */
+data class FoundPhotos(val photos: List<CameraPhoto>, val skipped: Int, val unreadable: Int = 0) {
     val bytes: Long get() = photos.sumOf { it.bytes }
 }
 

@@ -89,6 +89,12 @@ class PastPhotosTest {
         fun copying(bridge: UiState) = PastText.of(PastState(PastState.Step.COPYING), bridge, false, "") { "" }.detail
         assertTrue(copying(connected).endsWith("New photos you take still arrive."))
         assertTrue(copying(connected.copy(onlyPast = true)).endsWith("disconnects from the camera when this is done."))
+        fun detail(state: PastState, bridge: UiState) = PastText.of(state, bridge, false, "DCIM/Nikon") { "" }.detail
+        val done = PastState(PastState.Step.DONE, total = 1)
+        assertFalse("Receive photos" in detail(done, connected))
+        assertTrue("Receive photos is off" in detail(done, connected.copy(onlyPast = true)))
+        val unread = PastState(found = FoundPhotos(emptyList(), 0, unreadable = 2))
+        assertTrue("no answer about 2 files" in detail(unread, connected))
         val found = PastText.of(PastState(found = FoundPhotos(listOf(first, second), 1)), connected, false, "") { "$it B" }
         assertEquals("2 photos to get", found.title)
         assertEquals("About 3000 B. 1 more from this time is already on your phone and will be skipped.", found.detail)
