@@ -111,9 +111,6 @@
     <string name="tile_already_added">The tile is already in Quick Settings</string>
     <string name="self_timer">Timer</string>
     <string name="cancel_timer">Cancel timer</string>
-    <string name="tag_location">Add location to received photos</string>
-    <string name="tag_location_help">Uses this phone\'s location at the time each JPEG was taken, so the camera\'s clock must be right. RAW files and the originals on the memory card are not changed.</string>
-    <string name="tag_location_denied">Photos can only get a location if you allow precise location access.</string>
     <string name="channel_location">Location sharing</string>
     <string name="section_bluetooth">Bluetooth</string>
     <string name="pair_help">Lets the app turn on the camera\'s Wi-Fi when you connect, and send it your location. Pairing stops receiving photos if that is on.</string>

@@ -1,11 +1,8 @@
 package com.hackeresq.photobridge
 
-import androidx.exifinterface.media.ExifInterface
 import com.hackeresq.photobridge.location.CameraFinder
 import com.hackeresq.photobridge.location.ClockMessage
-import com.hackeresq.photobridge.location.ExifLocation
 import com.hackeresq.photobridge.location.Fix
-import com.hackeresq.photobridge.location.FixHistory
 import com.hackeresq.photobridge.location.HandshakeMessage
 import com.hackeresq.photobridge.location.LocationMessage
 import com.hackeresq.photobridge.location.NikonHandshake
@@ -17,84 +14,19 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class LocationTest {
-    @get:Rule
-    val folder = TemporaryFolder()
-
     private val taken = Instant.parse("2026-12-24T18:30:00Z").toEpochMilli()
     private val fix = Fix(37.774929, -122.419416, 16.4, 5f, taken)
-
-    private fun photo(name: String): File = folder.newFile(name).also { file ->
-        javaClass.getResourceAsStream("/$name")!!.use { it.copyTo(file.outputStream()) }
-    }
-
-    private fun tagged(name: String, fix: Fix): File {
-        val original = photo(name)
-        val result = folder.newFile("tagged-$name")
-        result.outputStream().use { ExifLocation.read(original)!!.with(fix)!!.write(original, it) }
-        return result
-    }
-
-    @Test
-    fun readsWhenThePhotoWasTaken() {
-        assertEquals(taken, ExifLocation.read(photo("photo_plain.jpg"))!!.takenAt())
-    }
-
-    @Test
-    fun addsALocationOtherAppsCanRead() {
-        for (name in listOf("photo_plain.jpg", "photo_gps_entry.jpg")) {
-            val exif = ExifInterface(tagged(name, fix))
-            val (latitude, longitude) = exif.latLong!!
-            assertEquals(name, fix.latitude, latitude, 0.00001)
-            assertEquals(name, fix.longitude, longitude, 0.00001)
-            assertEquals(name, 16.4, exif.getAltitude(0.0), 0.1)
-            assertEquals(name, "2026:12:24 10:30:00", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
-            assertEquals(name, "NIKON Z5_2", exif.getAttribute(ExifInterface.TAG_MODEL))
-        }
-    }
-
-    @Test
-    fun leavesThePictureItselfAlone() {
-        val original = photo("photo_plain.jpg").readBytes()
-        val changed = tagged("photo_plain.jpg".also { File(folder.root, it).delete() }, fix).readBytes()
-        val exif = String(original, Charsets.ISO_8859_1).indexOf("Exif\u0000\u0000") - 4
-        val length = (original[exif + 2].toInt() and 0xFF shl 8) + (original[exif + 3].toInt() and 0xFF)
-        val picture = original.copyOfRange(exif + 2 + length, original.size)
-        assertArrayEquals(original.copyOf(exif), changed.copyOf(exif))
-        assertArrayEquals(picture, changed.copyOfRange(changed.size - picture.size, changed.size))
-    }
-
-    @Test
-    fun ignoresFilesThatAreNotJpegs() {
-        assertNull(ExifLocation.read(folder.newFile("a.nef").apply { writeBytes(ByteArray(100)) }))
-        assertNull(ExifLocation.read(folder.newFile("empty.jpg")))
-    }
-
-    @Test
-    fun picksTheBestFixForThePhoto() {
-        val history = FixHistory()
-        assertNull(history.at(taken))
-        val rough = fix.copy(accuracy = 80f, time = taken + 1_000)
-        val exact = fix.copy(accuracy = 4f, time = taken + 20_000)
-        val later = fix.copy(accuracy = 1f, time = taken + 300_000)
-        listOf(rough, exact, later).forEach(history::add)
-        assertEquals(exact, history.at(taken))
-        assertEquals(later, history.at(taken + 600_000))
-        assertNull("too long ago", history.at(taken + 3_600_000))
-    }
 
     @Test
     fun answersARealCamera() {

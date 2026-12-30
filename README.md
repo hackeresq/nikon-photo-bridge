@@ -49,15 +49,12 @@ It uses the same connection as remote control, also if you receive photos over F
 
 ## Location
 
-There are two ways to get a location into your photos:
+**Share location**, on the home screen, sends the phone's location to the camera over Bluetooth. The camera adds it to
+the photos you take, RAW files included. It is on by default once the camera is paired. The camera keeps one connection at a time, so sharing pauses while photos are received. This works on a Z5II.
 
-- **On the phone:** turn on **Add location to received photos** in settings. Received JPEGs get the phone's location from the moment they were taken. The originals on the card do not change.
-- **In the camera:** **Share location** on the home screen sends the phone's location to the camera over
-  Bluetooth, so RAW files get it too. It is on by default once the camera is paired. The camera keeps one connection at a time, so sharing pauses while photos are received. This works on a Z5II.
-
-  This happens while the app is open. **Share location in the background**, in settings, also does it with the app
-  closed: Android listens for the camera and wakes the app when it turns on. It needs location access all the time,
-  and the camera linked to the app. The location is only looked up while connected to the camera.
+This happens while the app is open. **Share location in the background**, in settings, also does it with the app
+closed: Android listens for the camera and wakes the app when it turns on. It needs location access all the time,
+and the camera linked to the app. The location is only looked up while connected to the camera.
 
 ## Remote control
 

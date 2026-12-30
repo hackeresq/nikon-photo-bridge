@@ -1,6 +1,5 @@
 package com.hackeresq.photobridge
 
-import android.Manifest
 import android.app.StatusBarManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
@@ -40,14 +39,6 @@ class SettingsActivity : AppCompatActivity() {
     private val wifi = WifiFields(this)
     private lateinit var ftp: FtpFields
     private var sawPairing = false
-    private val askLocation =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            if (!PhoneLocation(this).allowed()) {
-                binding.tagLocation.isChecked = false
-                Toast.makeText(this, R.string.tag_location_denied, Toast.LENGTH_LONG).show()
-            }
-        }
-
     private val backgroundAccess = BackgroundAccess(this) { problem ->
         if (problem != null) {
             binding.backgroundSharing.isChecked = false
@@ -84,13 +75,6 @@ class SettingsActivity : AppCompatActivity() {
             binding.addTile.setOnClickListener { addTile() }
         } else {
             binding.addTile.visibility = View.GONE
-        }
-        binding.tagLocation.setOnClickListener {
-            if (binding.tagLocation.isChecked && !PhoneLocation(this).allowed()) {
-                askLocation.launch(
-                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                )
-            }
         }
         binding.backgroundSharing.setOnClickListener {
             if (binding.backgroundSharing.isChecked) backgroundAccess.ask()
@@ -151,7 +135,6 @@ class SettingsActivity : AppCompatActivity() {
         binding.storageBase.check(if (s.storageBase == Settings.PICTURES) R.id.basePictures else R.id.baseDcim)
         binding.storageFolder.setText(s.storageFolder)
         binding.skipInstructions.isChecked = s.skipInstructions
-        binding.tagLocation.isChecked = s.tagLocation
         binding.setClock.isChecked = s.setClock
         // Android's settings can take away what it needs at any time.
         binding.backgroundSharing.isChecked = s.backgroundSharing && CameraWatch.ready(this)
@@ -168,7 +151,6 @@ class SettingsActivity : AppCompatActivity() {
             storageBase = selectedBase(),
             storageFolder = folder.takeIf { Settings.folderProblem(it) == null } ?: saved.storageFolder,
             skipInstructions = binding.skipInstructions.isChecked,
-            tagLocation = binding.tagLocation.isChecked,
             setClock = binding.setClock.isChecked,
             backgroundSharing = binding.backgroundSharing.isChecked,
         )

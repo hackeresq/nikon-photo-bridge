@@ -20,9 +20,7 @@ import androidx.core.app.ServiceCompat
 import com.hackeresq.photobridge.ftp.FtpReceiver
 import com.hackeresq.photobridge.location.CameraConnection
 import com.hackeresq.photobridge.location.CameraWatch
-import com.hackeresq.photobridge.location.ExifLocation
 import com.hackeresq.photobridge.location.LocationShareService
-import com.hackeresq.photobridge.location.LocationTracker
 import com.hackeresq.photobridge.location.WifiStarter
 import com.hackeresq.photobridge.remote.CameraControl
 import com.hackeresq.photobridge.remote.CameraSession
@@ -65,8 +63,6 @@ class BridgeService : Service() {
     private var link: CameraLink? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var started = false
-    private var tracker: LocationTracker? = null
-    private var locationAllowed = false
     private var observers: Job? = null
 
     // Only for the direct connection.
@@ -101,11 +97,6 @@ class BridgeService : Service() {
                 BridgeState.log("Receiving switched on")
             }
             link?.wakeUp()
-            // Started from the tile, Android only allows location once the app has been opened.
-            if (tracker != null && !locationAllowed) {
-                runCatching { goForeground() }
-                followLocation(BridgeState.state.value.wifi)
-            }
         } else {
             startUp(direct, onlyPast == true)
         }
@@ -120,27 +111,9 @@ class BridgeService : Service() {
         super.onDestroy()
     }
 
-    /** Includes location if that is wanted and Android allows it at this moment. */
-    private fun goForeground() {
-        val notification = buildNotification(BridgeState.state.value)
-        val connected = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        if (tracker != null) {
-            try {
-                ServiceCompat.startForeground(
-                    this, NOTIFICATION_ID, notification, connected or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-                )
-                locationAllowed = true
-                return
-            } catch (e: SecurityException) {
-                BridgeState.log("Photos get no location until you open the app")
-            }
-        }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, connected)
-    }
-
-    private fun followLocation(wifi: WifiStatus) {
-        if (!locationAllowed || !started || wifi == WifiStatus.RESTING) tracker?.pause() else tracker?.follow()
-    }
+    private fun goForeground() = ServiceCompat.startForeground(
+        this, NOTIFICATION_ID, buildNotification(BridgeState.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+    )
 
     private fun startUp(direct: Boolean, onlyPast: Boolean) {
         val settings = Settings.load(this)
@@ -148,8 +121,6 @@ class BridgeService : Service() {
         // used to ask for the camera's Wi-Fi.
         val wasSharing = LocationShareService.state.value.let { it.connected && !it.pairOnly }
         LocationShareService.stop(this, turnOnWifi = direct)
-        locationAllowed = false
-        tracker = if (settings.tagLocation) LocationTracker(this) else null
         createChannel()
         problems.clear()
         try {
@@ -295,7 +266,6 @@ class BridgeService : Service() {
                 if (step == PastState.Step.DONE) endIfUnused()
             }
         }
-        launch { BridgeState.state.map { it.wifi }.distinctUntilChanged().collect(::followLocation) }
         launch {
             BridgeState.state
                 .map { Triple(it.wifi, it.cameraConnected, it.received) }
@@ -382,7 +352,6 @@ class BridgeService : Service() {
         override fun onCopyStarted(file: File) {
             BridgeState.update { it.copy(uploading = file, uploadedBytes = 0) }
             scope.launch { followUpload(file) }
-            scope.launch { tracker?.refine() }
         }
 
         override fun onCopied(file: File, past: Boolean) {
@@ -405,7 +374,6 @@ class BridgeService : Service() {
         started = false
         if (PastPhotos.copying) PastPhotos.stop()
         observers?.cancel()
-        tracker?.pause()
         val lastLink = link
         link = null
         val session = camera
@@ -485,7 +453,6 @@ class BridgeService : Service() {
             wakeLock?.acquire(TRANSFER_WAKE_MS)
             BridgeState.update { it.copy(uploading = file, uploadedBytes = 0) }
             scope.launch { followUpload(file) }
-            scope.launch { tracker?.refine() }
         }
 
         override fun onFileReceived(file: File) {
@@ -516,20 +483,9 @@ class BridgeService : Service() {
     private fun UiState.finished(file: File) =
         if (uploading == file) copy(uploading = null, uploadedBytes = 0) else this
 
-    private fun locationFor(file: File): ExifLocation.Patch? {
-        val tracker = tracker ?: return null
-        val photo = ExifLocation.read(file) ?: return null // RAW files and videos stay as they are
-        val fix = photo.takenAt()?.let(tracker::at)
-        if (fix == null) {
-            BridgeState.log("No location for ${file.name}: the phone's location at that time is not known")
-            return null
-        }
-        return photo.with(fix).also { if (it == null) BridgeState.log("${file.name} has no room for a location") }
-    }
-
     /** Puts a complete photo in the gallery. Returns false for files the gallery does not hold. */
     private fun store(file: File, past: Boolean = false): Boolean {
-        val uri = gallery.finish(file, locationFor(file)) ?: return false
+        val uri = gallery.finish(file) ?: return false
         val settings = Settings.load(this)
         if (settings.awaitingFirstPhoto) Settings.save(this, settings.copy(awaitingFirstPhoto = false))
         problems.photoArrived(file.name)

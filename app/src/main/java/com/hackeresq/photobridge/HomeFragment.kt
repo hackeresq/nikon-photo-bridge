@@ -74,8 +74,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     override fun onStart() {
         super.onStart()
-        // Someone looking at the app is probably about to use the camera, so stop resting. This is also
-        // when Android allows a bridge that was started from the tile to use the location.
+        // Someone looking at the app is probably about to use the camera, so stop resting.
         if (BridgeState.state.value.running) BridgeService.wake(requireContext())
     }
 

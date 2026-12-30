@@ -9,12 +9,13 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
 import android.os.CancellationSignal
-import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
-import kotlin.math.abs
+
+/** Where the phone was at one moment. [time] is in milliseconds since 1970. */
+data class Fix(val latitude: Double, val longitude: Double, val altitude: Double?, val accuracy: Float, val time: Long)
 
 /** The phone's own location. Callers check [allowed] first. */
 @SuppressLint("MissingPermission")
@@ -70,67 +71,3 @@ class PhoneLocation(private val context: Context) {
 }
 
 fun Location.toFix() = Fix(latitude, longitude, if (hasAltitude()) altitude else null, accuracy, time)
-
-/** Remembers where the phone has been, to look up where each photo was taken. */
-class FixHistory {
-    private val fixes = ArrayDeque<Fix>()
-
-    @Synchronized
-    fun add(fix: Fix) {
-        fixes += fix
-        while (fixes.size > MAX_FIXES) fixes.removeFirst()
-    }
-
-    /** The most accurate fix from around [time], or else the nearest one that is not too far off. */
-    @Synchronized
-    fun at(time: Long): Fix? =
-        fixes.filter { abs(it.time - time) <= SAME_MOMENT_MS }.minByOrNull { it.accuracy }
-            ?: fixes.minByOrNull { abs(it.time - time) }?.takeIf { abs(it.time - time) <= MAX_GAP_MS }
-
-    private companion object {
-        const val MAX_FIXES = 2_000
-        const val SAME_MOMENT_MS = 90_000L
-        const val MAX_GAP_MS = 10 * 60_000L
-    }
-}
-
-/**
- * Follows the phone's location while the bridge is active: a rough fix every minute, which costs
- * little, and an exact one when photos arrive.
- */
-class LocationTracker(private val context: Context) {
-    private val phone = PhoneLocation(context)
-    private val history = FixHistory()
-    private val listener = LocationListener { history.add(it.toFix()) }
-    private var following = false
-    private var lastPrecise = Long.MIN_VALUE / 2
-
-    /** Main thread only, like [pause]. */
-    fun follow() {
-        if (following || !phone.allowed()) return
-        following = true
-        phone.last()?.let(history::add)
-        phone.follow(listener, FOLLOW_INTERVAL_MS, precise = false)
-    }
-
-    fun pause() {
-        if (following) phone.unfollow(listener)
-        following = false
-    }
-
-    /** Call when photos arrive. Asks for an exact fix at most once a minute. */
-    suspend fun refine() {
-        val now = SystemClock.elapsedRealtime()
-        if (!following || now - lastPrecise < PRECISE_INTERVAL_MS) return
-        lastPrecise = now
-        phone.current(PRECISE_TIMEOUT_MS)?.let(history::add)
-    }
-
-    fun at(time: Long): Fix? = history.at(time)
-
-    private companion object {
-        const val FOLLOW_INTERVAL_MS = 60_000L
-        const val PRECISE_INTERVAL_MS = 60_000L
-        const val PRECISE_TIMEOUT_MS = 20_000L
-    }
-}

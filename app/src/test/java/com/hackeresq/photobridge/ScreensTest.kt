@@ -389,7 +389,6 @@ class ScreensTest {
         type(R.id.storageFolder, "Trip")
         page.get().findViewById<MaterialButtonToggleGroup>(R.id.storageBase).check(R.id.basePictures)
         page.get().findViewById<CheckBox?>(R.id.wpa3).isChecked = true
-        page.get().findViewById<CompoundButton>(R.id.tagLocation).isChecked = true
         page.pause()
 
         val saved = Settings.load(context)
@@ -399,7 +398,6 @@ class ScreensTest {
         assertEquals(2121, saved.ftpPort)
         assertEquals("Pictures/Trip", saved.photoFolder)
         assertTrue(saved.wpa3)
-        assertTrue(saved.tagLocation)
         assertNull("belongs to another network", saved.bssid)
         assertNull(saved.transferProblem())
     }
