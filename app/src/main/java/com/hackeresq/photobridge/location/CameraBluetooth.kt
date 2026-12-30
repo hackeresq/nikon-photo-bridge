@@ -51,7 +51,8 @@ private val BATTERY = uuid("2a19")
 /** Channels on which the camera reports back, and whether it wants each report confirmed. */
 private val REPORTS = mapOf(uuid("200a") to false, uuid("2020") to true, uuid("2021") to true)
 private val SUBSCRIPTION = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
-private const val NIKON = 0x0399
+/** Marks broadcasts by Nikon devices. */
+internal const val NIKON = 0x0399
 
 class FoundCamera(val device: BluetoothDevice, val name: String?)
 

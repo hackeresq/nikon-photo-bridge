@@ -55,6 +55,10 @@ There are two ways to get a location into your photos:
 - **In the camera:** **Share location** on the home screen sends the phone's location to the camera over
   Bluetooth, so RAW files get it too. It is on by default once the camera is paired. The camera keeps one connection at a time, so sharing pauses while photos are received. This works on a Z5II.
 
+  This happens while the app is open. **Share location in the background**, in settings, also does it with the app
+  closed: Android listens for the camera and wakes the app when it turns on. It needs location access all the time,
+  and the camera linked to the app. The location is only looked up while connected to the camera.
+
 ## Remote control
 
 **Remote control**, on the home screen, is built on

@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.databinding.ActivityMainBinding
+import com.hackeresq.photobridge.location.CameraWatch
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.remote.RemoteFragment
 import com.hackeresq.photobridge.remote.RemoteViewModel
@@ -115,6 +116,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        CameraWatch.appOpened(this)
         if (intent.action != ACTION_START_BRIDGE) LocationShareService.startAutomatically(this)
     }
 

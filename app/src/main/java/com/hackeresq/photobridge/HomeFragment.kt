@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hackeresq.photobridge.databinding.FragmentHomeBinding
 import com.hackeresq.photobridge.location.BluetoothAccess
+import com.hackeresq.photobridge.location.CameraWatch
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.location.PairingStore
 import com.hackeresq.photobridge.location.PhoneLocation
@@ -139,8 +140,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         }
     }
 
-    private fun saveSharing(on: Boolean) =
+    private fun saveSharing(on: Boolean) {
         Settings.save(requireContext(), Settings.load(requireContext()).copy(shareLocation = on))
+        CameraWatch.refresh(requireContext())
+    }
 
     private fun bluetoothOn() =
         requireContext().getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
@@ -165,7 +168,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         location.isChecked = on
         location.isEnabled = !(ftp && state.running)
         val sentAt = share.lastSent?.let { DateFormat.getTimeFormat(requireContext()).format(Date(it)) }
-        locationStatus.text = HomeText.location(on, paired, ftp, state, share, sentAt)
+        locationStatus.text = HomeText.location(on, paired, ftp, state, share, sentAt, CameraWatch.switchedOn(requireContext()))
     }
 
     private fun showGuide(settings: Settings, state: UiState) = with(binding) {

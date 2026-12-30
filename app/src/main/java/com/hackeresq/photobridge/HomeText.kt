@@ -23,8 +23,14 @@ object HomeText {
         return if (state.running && count != null) "${doing.removeSuffix(".")}. $count" else doing
     }
 
-    /** [sentAt] is the time of day of the last location, if there was one. */
-    fun location(on: Boolean, paired: Boolean, ftp: Boolean, bridge: UiState, share: ShareState, sentAt: String?): String {
+    /**
+     * [sentAt] is the time of day of the last location, if there was one. [listening] is whether Android
+     * looks out for the camera.
+     */
+    fun location(
+        on: Boolean, paired: Boolean, ftp: Boolean, bridge: UiState, share: ShareState, sentAt: String?,
+        listening: Boolean = false,
+    ): String {
         val sent = sentAt?.let { "Last sent $it" }
         return when {
             share.pairOnly && share.phase != SharePhase.OFF -> "Pairing with the camera"
@@ -37,6 +43,7 @@ object HomeText {
             share.phase == SharePhase.CONNECTING -> "Connecting to the camera"
             share.phase != SharePhase.OFF -> "Looking for the camera"
             !share.pairOnly && share.problem != null -> share.problem
+            listening -> "${sent ?: "Not sent yet"}. Waiting for the camera."
             else -> "${sent ?: "Not sent yet"}. To look for the camera, switch this off and on."
         }
     }

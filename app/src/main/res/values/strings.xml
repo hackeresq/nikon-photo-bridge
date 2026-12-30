@@ -131,6 +131,15 @@
     <string name="channel_battery">Camera battery</string>
     <string name="battery_low">Camera battery low</string>
     <string name="battery_low_text">%1$d%% left. Time to charge or swap it.</string>
+    <string name="background_sharing">Share location in the background</string>
+    <string name="background_sharing_help">Connects over Bluetooth when the camera turns on, also while the app is closed. Works while Share location is on, and not with FTP.</string>
+    <string name="background_location_title">Location while the app is closed</string>
+    <string name="background_location_why">To send your location to the camera without opening the app, Android needs you to choose \"%1$s\" on the next page.\n\nThe app only looks up your location while it is connected to the camera, and only sends it there. After this, Android may ask you to link the camera to the app.</string>
+    <string name="background_continue">Continue</string>
+    <string name="background_denied">This needs location access all the time. You can allow it in Android\'s app settings.</string>
+    <string name="background_pair_first">Pair with the camera first.</string>
+    <string name="background_not_linked">The camera was not linked. Turn it on, keep it near the phone and try again.</string>
+    <string name="section_background">Background</string>
     <string name="pair_active">Pairing with the camera</string>
     <string name="pair_needs_access">Pairing needs Bluetooth and precise location access. You can allow both in Android\'s app settings.</string>
     <string name="paired">Paired with a camera</string>

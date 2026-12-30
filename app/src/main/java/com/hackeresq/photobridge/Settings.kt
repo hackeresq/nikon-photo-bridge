@@ -48,6 +48,8 @@ data class Settings(
     val shareLocation: Boolean = true,
     /** Set the camera's clock from the phone when they connect over Bluetooth. */
     val setClock: Boolean = true,
+    /** Also share the location while the app is closed. See CameraWatch. */
+    val backgroundSharing: Boolean = false,
     /** Add the phone's location to received JPEGs. */
     val tagLocation: Boolean = false,
 ) {
@@ -134,6 +136,7 @@ data class Settings(
                 awaitingFirstPhoto = p.getBoolean("awaitingFirstPhoto", d.awaitingFirstPhoto),
                 shareLocation = p.getBoolean("shareLocation", d.shareLocation),
                 setClock = p.getBoolean("setClock", d.setClock),
+                backgroundSharing = p.getBoolean("backgroundSharing", d.backgroundSharing),
                 tagLocation = p.getBoolean("tagLocation", d.tagLocation),
             )
         }
@@ -165,6 +168,7 @@ data class Settings(
                 putBoolean("awaitingFirstPhoto", s.awaitingFirstPhoto)
                 putBoolean("shareLocation", s.shareLocation)
                 putBoolean("setClock", s.setClock)
+                putBoolean("backgroundSharing", s.backgroundSharing)
                 putBoolean("tagLocation", s.tagLocation)
             }
         }

@@ -29,8 +29,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -94,18 +97,23 @@ class LocationShareService : Service() {
     private var sharing: Job? = null
     private var updates: Job? = null
     @Volatile private var wifiWanted = false
+    /** Started by [CameraWatch], with the app closed. */
+    private var inBackground = false
+    private var reached = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             wifiWanted = intent.getBooleanExtra(EXTRA_TURN_ON_WIFI, false)
+            if (intent.getBooleanExtra(EXTRA_BY_USER, false)) CameraWatch.pause(this)
             sharing?.cancel() ?: stopSelf()
         } else if (intent?.action == ACTION_PAIR) {
             sharing?.cancel()
             startSharing(pairOnly = true)
         } else if (sharing?.isActive != true) {
-            startSharing(automatic = intent?.action == ACTION_AUTOMATIC)
+            inBackground = intent?.action == ACTION_BACKGROUND
+            startSharing(automatic = inBackground || intent?.action == ACTION_AUTOMATIC)
         }
         return START_NOT_STICKY
     }
@@ -113,6 +121,11 @@ class LocationShareService : Service() {
     override fun onDestroy() {
         scope.cancel()
         update { it.copy(phase = SharePhase.OFF, connected = false) }
+        val result = when {
+            state.value.lastSent != null -> "Location sent, and the connection has ended"
+            else -> state.value.run { problem ?: log.lastOrNull()?.substringAfter("  ") }.orEmpty()
+        }
+        CameraWatch.sharingEnded(this, reached.takeIf { inBackground }, result)
         super.onDestroy()
     }
 
@@ -136,6 +149,7 @@ class LocationShareService : Service() {
             return
         }
         update { ShareState(phase = SharePhase.LOOKING, pairOnly = pairOnly, automatic = automatic, log = it.log) }
+        CameraWatch.refresh(this) // the camera is not to be looked for twice
         updates?.cancel()
         updates = scope.launch {
             state.map { it.phase }.distinctUntilChanged().collect { phase ->
@@ -226,7 +240,15 @@ class LocationShareService : Service() {
         }
         update { it.copy(phase = SharePhase.CONNECTING) }
         val connection = open(camera, pairings.identity)
+        reached = true
+        // A phone in a pocket sleeps, and its timers stand still then. A new location wakes it.
+        val moments = Channel<Unit>(Channel.CONFLATED)
+        val listener = LocationListener {
+            CameraWatch.keepAwake(this)
+            moments.trySend(Unit)
+        }
         try {
+            phone.follow(listener, AUTOMATIC_INTERVAL_MS, precise = true)
             while (true) {
                 val fix = phone.lastRecent()
                     ?: phone.current(FIX_TIMEOUT_MS)
@@ -235,12 +257,26 @@ class LocationShareService : Service() {
                     update { it.copy(phase = SharePhase.SHARING, lastSent = System.currentTimeMillis()) }
                 }
                 lookAfter(connection)
-                if (connection.endsWithin(if (fix != null) AUTOMATIC_INTERVAL_MS else SEND_INTERVAL_MS)) break
+                if (connection.endsBefore(moments, if (fix != null) AUTOMATIC_INTERVAL_MS else SEND_INTERVAL_MS)) break
             }
             log("The camera ended the connection")
         } finally {
+            phone.unfollow(listener)
             leave(connection)
         }
+    }
+
+    /** Waits for the next of [moments], but at most [timeoutMs]. Returns whether the connection dropped. */
+    private suspend fun CameraConnection.endsBefore(moments: Channel<Unit>, timeoutMs: Long): Boolean = coroutineScope {
+        val ended = async { endsWithin(Long.MAX_VALUE) }
+        val dropped = withTimeoutOrNull(timeoutMs) {
+            select {
+                ended.onAwait { it }
+                moments.onReceive { false }
+            }
+        }
+        ended.cancel()
+        dropped == true
     }
 
     private suspend fun connect(): CameraConnection {
@@ -336,7 +372,9 @@ class LocationShareService : Service() {
         val open = PendingIntent.getActivity(
             this, 4, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        val stop = PendingIntent.getService(this, 5, stopIntent(this, false), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(
+            this, 5, stopIntent(this, false).putExtra(EXTRA_BY_USER, true), PendingIntent.FLAG_IMMUTABLE,
+        )
         val title = when {
             pairOnly -> R.string.pair_active
             phase == SharePhase.SHARING -> R.string.share_active
@@ -358,7 +396,9 @@ class LocationShareService : Service() {
         private const val ACTION_STOP = "com.hackeresq.photobridge.STOP_SHARING"
         private const val ACTION_AUTOMATIC = "com.hackeresq.photobridge.SHARE_AUTOMATICALLY"
         private const val ACTION_PAIR = "com.hackeresq.photobridge.PAIR"
+        private const val ACTION_BACKGROUND = "com.hackeresq.photobridge.SHARE_IN_BACKGROUND"
         private const val EXTRA_TURN_ON_WIFI = "turnOnWifi"
+        private const val EXTRA_BY_USER = "byUser"
         private const val SEND_INTERVAL_MS = 30_000L
         private const val AUTOMATIC_INTERVAL_MS = 5 * 60_000L
         private const val AUTOMATIC_SEARCH_MS = 60_000L
@@ -384,9 +424,16 @@ class LocationShareService : Service() {
 
         val running: Boolean get() = _state.value.phase != SharePhase.OFF
 
-        /** Switched on by hand, so this keeps looking for the camera until it is switched off. */
+        /** Switched on by hand, so this keeps looking for the camera, unless [CameraWatch] does that. */
         fun start(context: Context) {
-            context.startForegroundService(Intent(context, LocationShareService::class.java))
+            val intent = Intent(context, LocationShareService::class.java)
+            if (CameraWatch.switchedOn(context)) intent.action = ACTION_AUTOMATIC
+            context.startForegroundService(intent)
+        }
+
+        /** Throws if Android does not allow it. Shares until the camera ends the connection. */
+        internal fun startInBackground(context: Context) {
+            context.startForegroundService(Intent(context, LocationShareService::class.java).setAction(ACTION_BACKGROUND))
         }
 
         /**

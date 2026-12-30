@@ -24,7 +24,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.hackeresq.photobridge.databinding.ActivitySettingsBinding
+import com.hackeresq.photobridge.location.BackgroundAccess
 import com.hackeresq.photobridge.location.BluetoothAccess
+import com.hackeresq.photobridge.location.CameraWatch
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.location.PairingStore
 import com.hackeresq.photobridge.location.PhoneLocation
@@ -45,6 +47,16 @@ class SettingsActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.tag_location_denied, Toast.LENGTH_LONG).show()
             }
         }
+
+    private val backgroundAccess = BackgroundAccess(this) { problem ->
+        if (problem != null) {
+            binding.backgroundSharing.isChecked = false
+            toast(problem)
+        }
+        // This page may already have been left and saved for one of Android's own pages.
+        Settings.save(this, read())
+        CameraWatch.refresh(this)
+    }
 
     private val askBluetoothAccess =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -79,6 +91,9 @@ class SettingsActivity : AppCompatActivity() {
                     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                 )
             }
+        }
+        binding.backgroundSharing.setOnClickListener {
+            if (binding.backgroundSharing.isChecked) backgroundAccess.ask()
         }
         binding.runSetup.setOnClickListener {
             startActivity(Intent(this, SetupActivity::class.java))
@@ -121,6 +136,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         Settings.save(this, read())
+        CameraWatch.refresh(this)
     }
 
     override fun onDestroy() {
@@ -137,6 +153,8 @@ class SettingsActivity : AppCompatActivity() {
         binding.skipInstructions.isChecked = s.skipInstructions
         binding.tagLocation.isChecked = s.tagLocation
         binding.setClock.isChecked = s.setClock
+        // Android's settings can take away what it needs at any time.
+        binding.backgroundSharing.isChecked = s.backgroundSharing && CameraWatch.ready(this)
     }
 
     /** What is on screen. Fields showing an error keep their last saved value. */
@@ -152,6 +170,7 @@ class SettingsActivity : AppCompatActivity() {
             skipInstructions = binding.skipInstructions.isChecked,
             tagLocation = binding.tagLocation.isChecked,
             setClock = binding.setClock.isChecked,
+            backgroundSharing = binding.backgroundSharing.isChecked,
         )
     }
 
@@ -237,8 +256,10 @@ class SettingsActivity : AppCompatActivity() {
         fun part(title: Int, lines: List<String>) =
             getString(title) + "\n" + lines.asReversed().joinToString("\n").ifEmpty { getString(R.string.log_empty) }
         val crashes = CrashLog.load(this)
+        val background = CameraWatch.loadLog(this)
         val log = part(R.string.receive_photos, BridgeState.state.value.log) + "\n\n" +
             part(R.string.section_bluetooth, LocationShareService.state.value.log) +
+            (if (background.isEmpty()) "" else "\n\n" + part(R.string.section_background, background)) +
             if (crashes.isEmpty()) "" else "\n\n" + part(R.string.section_crashes, crashes)
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.section_log)

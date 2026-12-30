@@ -20,6 +20,7 @@ import androidx.activity.BackEventCompat
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.ViewModelProvider
 import com.hackeresq.photobridge.location.LocationShareService
+import com.hackeresq.photobridge.location.BluetoothAccess
 import com.hackeresq.photobridge.location.PairingStore
 import com.hackeresq.photobridge.location.SharePhase
 import com.hackeresq.photobridge.location.ShareState
@@ -459,6 +460,26 @@ class ScreensTest {
         LocationShareService.update { ShareState(pairOnly = true) }
         idle()
         assertTrue(page.get().isFinishing)
+    }
+
+    @Test
+    fun asksForWhatBackgroundSharingNeeds() {
+        val page = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val switch = page.get().findViewById<CompoundButton>(R.id.backgroundSharing)
+        assertFalse(switch.isChecked)
+        switch.performClick()
+        idle()
+        assertFalse("needs pairing first", switch.isChecked)
+        assertFalse(Settings.load(context).backgroundSharing)
+
+        PairingStore(context).pairedWith("Z5_2_1234567")
+        shadowOf(context as android.app.Application).grantPermissions(*BluetoothAccess.NEEDED)
+        switch.performClick()
+        idle()
+        assertTrue(switch.isChecked)
+        dialog()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertFalse(switch.isChecked)
     }
 
     @Test

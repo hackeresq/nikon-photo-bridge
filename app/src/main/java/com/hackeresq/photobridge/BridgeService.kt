@@ -19,6 +19,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.hackeresq.photobridge.ftp.FtpReceiver
 import com.hackeresq.photobridge.location.CameraConnection
+import com.hackeresq.photobridge.location.CameraWatch
 import com.hackeresq.photobridge.location.ExifLocation
 import com.hackeresq.photobridge.location.LocationShareService
 import com.hackeresq.photobridge.location.LocationTracker
@@ -178,6 +179,7 @@ class BridgeService : Service() {
                 log = it.log,
             )
         }
+        CameraWatch.refresh(this)
         BridgeState.log(if (onlyPast) "Connecting for past photos" else "Receiving switched on")
 
         val watching = scope.launch { observe() }
@@ -440,6 +442,7 @@ class BridgeService : Service() {
             )
         }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        CameraWatch.refresh(this)
     }
 
     private val linkListener = object : CameraLink.Listener {
